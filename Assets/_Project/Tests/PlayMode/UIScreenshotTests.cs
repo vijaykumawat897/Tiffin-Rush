@@ -99,6 +99,41 @@ namespace TiffinRush.Tests
                 Capture(ui, cam, "traffic_follow.png");
             }
 
+            // The garage from the road, then the garage screen with some progress.
+            var garage = GarageZone.Instance;
+            if (garage)
+            {
+                var scooter2 = Object.FindFirstObjectByType<ScooterController>();
+                // Down the road from the garage, looking at its front.
+                Vector3 front = garage.transform.position - garage.transform.forward * 2.5f + garage.transform.right * 15f;
+                front.y = 0.05f;
+                Vector3 look = garage.transform.position + garage.transform.forward * 5f - front;
+                look.y = 0f;
+                var faceGarage = Quaternion.LookRotation(look);
+                var rb2 = scooter2.GetComponent<Rigidbody>();
+                rb2.position = front;
+                rb2.rotation = faceGarage;
+                rb2.linearVelocity = Vector3.zero;
+                scooter2.transform.SetPositionAndRotation(front, faceGarage);
+                var follow2 = cam.GetComponent<FollowCamera>();
+                yield return new WaitForFixedUpdate();
+                if (follow2) follow2.SnapToTarget();
+                yield return new WaitForSeconds(0.4f);
+                Capture(ui, cam, "garage_front.png");
+
+                var profile = RiderProfile.Instance;
+                profile.DebugGrant(2600, 650); // level 4
+                profile.TryBuyUpgrade(UpgradeId.Engine);
+                profile.TryBuyUpgrade(UpgradeId.InsulatedBox);
+                profile.TryPaint(1);
+                profile.DamageScooter(0.35f);
+                flow.OpenGarage();
+                yield return new WaitForSecondsRealtime(0.5f);
+                Capture(ui, cam, "ui_garage.png");
+                flow.CloseGarage();
+                yield return null;
+            }
+
             flow.Pause();
             yield return new WaitForSecondsRealtime(0.5f);
             Capture(ui, cam, "ui_pause.png");

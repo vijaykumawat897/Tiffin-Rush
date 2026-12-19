@@ -27,6 +27,7 @@ namespace TiffinRush.UI
         public PauseView Pause { get; private set; }
         public SettingsView Settings { get; private set; }
         public SummaryView Summary { get; private set; }
+        public GarageView Garage { get; private set; }
 
         AudioSource audioSource;
         AudioClip notifyClip;
@@ -56,6 +57,7 @@ namespace TiffinRush.UI
             Hud = new HudView(root, minimap, helpAutoHideSeconds);
             Phone = new PhoneView(root, PlayNotify);
             Summary = new SummaryView(root);
+            Garage = new GarageView(root);
             Pause = new PauseView(root, () => OpenSettings(Pause.Screen, Pause.FirstButton));
             MainMenu = new MainMenuView(root, () => OpenSettings(MainMenu.Screen, MainMenu.FirstButton));
             Settings = new SettingsView(root);
@@ -95,6 +97,7 @@ namespace TiffinRush.UI
             MainMenu.Screen.Show(newState == GameState.MainMenu);
             Pause.Screen.Show(newState == GameState.Paused);
             Summary.Screen.Show(newState == GameState.ShiftSummary);
+            Garage.Screen.Show(newState == GameState.Garage);
 
             switch (newState)
             {
@@ -110,6 +113,11 @@ namespace TiffinRush.UI
                     Summary.Refresh();
                     UIFactory.Select(Summary.FirstButton);
                     break;
+                case GameState.Garage:
+                    Phone.SetOpen(false);
+                    Garage.Open();
+                    UIFactory.Select(Garage.FirstButton);
+                    break;
                 default:
                     UIFactory.Deselect(); // so steering never moves a menu selection
                     break;
@@ -121,6 +129,7 @@ namespace TiffinRush.UI
             bool playing = state == GameState.Playing;
             if (Hud.Screen.Visible) Hud.Tick();
             Phone.Tick(playing);
+            if (state == GameState.Garage) Garage.Tick();
 
             // Keep a selection in menus for keyboard and gamepad users (mouse clicks on empty space clear it).
             if (!playing && EventSystem.current && !EventSystem.current.currentSelectedGameObject && AnyNavigationInput())
@@ -129,6 +138,7 @@ namespace TiffinRush.UI
                 if (state == GameState.MainMenu) UIFactory.Select(MainMenu.FirstButton);
                 else if (state == GameState.Paused) UIFactory.Select(Pause.FirstButton);
                 else if (state == GameState.ShiftSummary) UIFactory.Select(Summary.FirstButton);
+                else if (state == GameState.Garage) UIFactory.Select(Garage.FirstButton);
             }
         }
 

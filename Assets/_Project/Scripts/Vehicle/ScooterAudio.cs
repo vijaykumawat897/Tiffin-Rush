@@ -19,6 +19,9 @@ namespace TiffinRush.Vehicle
         AudioSource engine;
         AudioSource horn;
 
+        /// <summary>Electric scooter: a quiet high whine instead of the engine.</summary>
+        [HideInInspector] public bool electric;
+
         void Awake()
         {
             scooter = GetComponent<ScooterController>();
@@ -43,8 +46,10 @@ namespace TiffinRush.Vehicle
         {
             float t = Mathf.Clamp01(scooter.SpeedKmh / scooter.maxSpeedKmh);
             float targetPitch = idlePitch + (maxPitch - idlePitch) * t + scooter.ThrottleInput * 0.15f;
+            if (electric) targetPitch = 1.3f + targetPitch * 0.6f;
             engine.pitch = Mathf.Lerp(engine.pitch, targetPitch, Time.deltaTime * 5f);
             float targetVolume = scooter.HasPower ? engineVolume * (0.6f + 0.4f * Mathf.Max(t, scooter.ThrottleInput)) : 0f;
+            if (electric) targetVolume *= 0.3f;
             engine.volume = Mathf.MoveTowards(engine.volume, targetVolume, Time.deltaTime);
 
             if (scooter.InputEnabled && GameInput.HornPressed) horn.Play();

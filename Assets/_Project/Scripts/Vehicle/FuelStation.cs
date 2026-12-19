@@ -37,11 +37,14 @@ namespace TiffinRush.Vehicle
             get
             {
                 if (!PlayerInside || !fuel) return null;
-                if (Refuelling) return $"Refuelling...  {fuel.Fuel01 * 100f:0}%   (E to stop)";
-                if (fuel.Fuel01 >= 0.995f) return "Tank is full";
-                if (scooter.SpeedKmh > maxSpeedKmh) return "Stop to refuel";
+                bool ev = fuel.IsElectric;
+                if (Refuelling) return $"{(ev ? "Charging" : "Refuelling")}...  {fuel.Fuel01 * 100f:0}%   (E to stop)";
+                if (fuel.Fuel01 >= 0.995f) return ev ? "Battery is full" : "Tank is full";
+                if (scooter.SpeedKmh > maxSpeedKmh) return ev ? "Stop to charge" : "Stop to refuel";
                 int fillCost = fuel.CostFor(1f - fuel.Fuel01);
-                return $"Press E / (A) to refuel   (full tank ₹{fillCost})";
+                return ev
+                    ? $"Press E / (A) to charge   (full charge {UIMoney(fillCost)})"
+                    : $"Press E / (A) to refuel   (full tank {UIMoney(fillCost)})";
             }
         }
 
@@ -67,15 +70,18 @@ namespace TiffinRush.Vehicle
             while (paidFuel < want)
             {
                 var profile = RiderProfile.Instance;
-                if (profile && !profile.TrySpend(1)) { Stop("Not enough money for fuel."); return; }
+                if (profile && !profile.TrySpend(1)) { Stop(fuel.IsElectric ? "Not enough money to charge." : "Not enough money for fuel."); return; }
                 if (ShiftManager.Instance) ShiftManager.Instance.RecordFuelExpense(1);
                 paidFuel += rupeeWorth;
             }
             fuel.AddFuel(want);
             paidFuel -= want;
 
-            if (fuel.Fuel01 >= 0.995f) Stop("Tank full.");
+            if (fuel.Fuel01 >= 0.995f) Stop(fuel.IsElectric ? "Battery full." : "Tank full.");
         }
+
+        /// <summary>Same rupee formatting as the UI (Rs while the font lacks the rupee sign).</summary>
+        static string UIMoney(int amount) => "Rs " + amount;
 
         void Stop(string message)
         {

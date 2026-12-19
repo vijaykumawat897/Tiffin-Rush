@@ -30,6 +30,7 @@ namespace TiffinRush.UI
 
         TextMeshProUGUI speed, fuelValue, fuelWarning;
         UIBar fuelBar;
+        TextMeshProUGUI fuelLabel;
 
         Image promptBack;
         TextMeshProUGUI promptText;
@@ -132,7 +133,7 @@ namespace TiffinRush.UI
 
             var fuelCard = UIFactory.Panel(root, "Fuel", UIPalette.Panel).rectTransform
                 .Place(UIFactory.BottomRight, new Vector2(-24f, 150f), new Vector2(240f, 50f));
-            var fuelLabel = UIFactory.Text(fuelCard, "Label", "Fuel", 20f, UIPalette.Text, bold: true);
+            fuelLabel = UIFactory.Text(fuelCard, "Label", "Fuel", 20f, UIPalette.Text, bold: true);
             fuelLabel.rectTransform.Stretch(14f, 0f, 160f, 0f);
             fuelBar = UIFactory.Bar(fuelCard, "Bar", UIPalette.Green);
             fuelBar.Root.Place(new Vector2(0f, 0.5f), new Vector2(72f, 0f), new Vector2(100f, 13f));
@@ -283,8 +284,23 @@ namespace TiffinRush.UI
             Color c = fuel.IsEmpty ? UIPalette.Red : fuel.IsLow ? UIPalette.Orange : UIPalette.Green;
             fuelBar.Set(fuel.Fuel01, c);
             fuelValue.text = $"{fuel.Fuel01 * 100f:0}%";
-            if (fuel.IsEmpty) { fuelWarning.text = "OUT OF FUEL - push to a pump (blue on the map)"; fuelWarning.color = UIPalette.Red; }
-            else if (fuel.IsLow) { fuelWarning.text = "Low fuel - find a pump (blue on the map)"; fuelWarning.color = UIPalette.Orange; }
+            fuelLabel.text = fuel.EnergyName;
+            var profile = RiderProfile.Instance;
+            if (fuel.IsEmpty)
+            {
+                fuelWarning.text = fuel.IsElectric ? "OUT OF CHARGE - push to a pump, they have chargers (blue on the map)" : "OUT OF FUEL - push to a pump (blue on the map)";
+                fuelWarning.color = UIPalette.Red;
+            }
+            else if (fuel.IsLow)
+            {
+                fuelWarning.text = fuel.IsElectric ? "Low battery - charge at a pump (blue on the map)" : "Low fuel - find a pump (blue on the map)";
+                fuelWarning.color = UIPalette.Orange;
+            }
+            else if (profile && profile.Condition < UpgradeCatalog.WornCondition)
+            {
+                fuelWarning.text = $"Scooter worn ({profile.Condition * 100f:0}%) - repair at the garage (G on the map)";
+                fuelWarning.color = UIPalette.Orange;
+            }
             else fuelWarning.text = "";
         }
 
@@ -301,6 +317,7 @@ namespace TiffinRush.UI
                     p = station.Prompt;
                     break;
                 }
+                if (string.IsNullOrEmpty(p) && GarageZone.Instance) p = GarageZone.Instance.Prompt;
             }
             promptBack.gameObject.SetActive(!string.IsNullOrEmpty(p));
             promptText.text = p;

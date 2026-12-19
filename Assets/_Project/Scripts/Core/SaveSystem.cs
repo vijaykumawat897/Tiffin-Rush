@@ -16,6 +16,15 @@ namespace TiffinRush.Core
         public int ratingCount;
         public int shiftNumber = 1;
         public float fuel = 1f;
+
+        // Garage (batch 5). Missing in older saves: the defaults below apply.
+        public int[] upgrades = new int[0];
+        public float condition = 1f;
+        public int paint;
+        public int paintsOwned = 1;
+        public bool ownsElectric;
+        public bool useElectric;
+        public float battery = 1f;
     }
 
     /// <summary>

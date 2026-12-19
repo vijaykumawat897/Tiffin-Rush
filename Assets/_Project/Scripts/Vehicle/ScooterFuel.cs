@@ -4,12 +4,15 @@ using TiffinRush.Core;
 namespace TiffinRush.Vehicle
 {
     /// <summary>
-    /// Fuel tank. Burns fuel per kilometre ridden (more on full throttle). When empty,
-    /// the engine cuts out and the rider can only push the scooter slowly to a pump.
+    /// Fuel tank, or the battery on the electric scooter. Burns energy per kilometre ridden
+    /// (more on full throttle). When empty, the motor cuts out and the rider can only push
+    /// the scooter slowly to a pump (pumps have chargers too). Both the petrol level and the
+    /// battery charge are kept, so switching scooters in the garage keeps each one's level.
     /// </summary>
     [RequireComponent(typeof(ScooterController))]
     public class ScooterFuel : MonoBehaviour
     {
+        [Tooltip("Energy of the scooter being ridden: petrol, or charge when electric.")]
         [Range(0f, 1f)] public float fuel = 1f;
         [Tooltip("Kilometres on a full tank at steady throttle.")]
         public float tankRangeKm = 6f;
@@ -21,10 +24,19 @@ namespace TiffinRush.Vehicle
         public float Fuel01 => fuel;
         public bool IsEmpty => fuel <= 0f;
         public bool IsLow => fuel < lowFuelThreshold;
+        public bool IsElectric { get; private set; }
+        /// <summary>"Fuel" or "Battery", for the HUD and prompts.</summary>
+        public string EnergyName => IsElectric ? "Battery" : "Fuel";
+
+        /// <summary>Level of the scooter parked at home (the one not being ridden).</summary>
+        float otherVehicle = 1f;
 
         ScooterController scooter;
         Rigidbody rb;
         Vector3 lastPosition;
+
+        public float Petrol => IsElectric ? otherVehicle : fuel;
+        public float Battery => IsElectric ? fuel : otherVehicle;
 
         void Awake()
         {
@@ -37,10 +49,22 @@ namespace TiffinRush.Vehicle
             var profile = RiderProfile.Instance;
             if (profile)
             {
-                fuel = profile.SavedFuel;
-                profile.FuelProvider = () => fuel;
+                IsElectric = profile.UseElectric;
+                fuel = IsElectric ? profile.SavedBattery : profile.SavedFuel;
+                otherVehicle = IsElectric ? profile.SavedFuel : profile.SavedBattery;
+                profile.FuelProvider = () => Petrol;
+                profile.BatteryProvider = () => Battery;
             }
             lastPosition = rb.position;
+            scooter.HasPower = fuel > 0f;
+        }
+
+        /// <summary>Switches between the petrol and electric scooter, keeping each one's level.</summary>
+        public void SetElectric(bool electric)
+        {
+            if (electric == IsElectric) return;
+            (fuel, otherVehicle) = (otherVehicle, fuel);
+            IsElectric = electric;
             scooter.HasPower = fuel > 0f;
         }
 
@@ -68,6 +92,14 @@ namespace TiffinRush.Vehicle
         {
             fuel = Mathf.Clamp01(fuel + Mathf.Max(0f, amount));
             scooter.HasPower = fuel > 0f;
+        }
+
+        /// <summary>New game: both scooters full.</summary>
+        public void RefillAll()
+        {
+            fuel = 1f;
+            otherVehicle = 1f;
+            scooter.HasPower = true;
         }
     }
 }

@@ -429,7 +429,7 @@ namespace TiffinRush.UI
             float avg = s.deliveries > 0 ? s.starsTotal / (float)s.deliveries : 0f;
             earnDetails.text =
                 $"{s.deliveries} deliveries  \u00B7  {s.onTime} on time\n" +
-                $"Fuel spent  {UIFormat.Colored(UIFormat.Money(-s.fuelSpent), UIPalette.Red)}   \u00B7   Take-home  <b>{UIFormat.Money(s.earned - s.fuelSpent)}</b>\n" +
+                $"Fuel + repairs  {UIFormat.Colored(UIFormat.Money(-s.fuelSpent), UIPalette.Red)}   \u00B7   Take-home  <b>{UIFormat.Money(s.earned - s.fuelSpent)}</b>\n" +
                 (s.deliveries > 0 ? $"Average rating  {avg:0.0} / 5" : "Average rating  -");
 
             var history = shift.History;

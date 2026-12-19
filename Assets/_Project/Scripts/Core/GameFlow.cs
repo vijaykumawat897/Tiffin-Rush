@@ -11,7 +11,8 @@ namespace TiffinRush.Core
         MainMenu,
         Playing,
         Paused,
-        ShiftSummary
+        ShiftSummary,
+        Garage
     }
 
     /// <summary>
@@ -67,6 +68,7 @@ namespace TiffinRush.Core
             if (TryCloseOverlay != null && TryCloseOverlay()) return;
             if (State == GameState.Playing) Pause();
             else if (State == GameState.Paused) Resume();
+            else if (State == GameState.Garage) CloseGarage();
         }
 
         public void Enter(GameState state)
@@ -91,6 +93,16 @@ namespace TiffinRush.Core
         public void Pause() { if (State == GameState.Playing) Enter(GameState.Paused); }
         public void Resume() { if (State == GameState.Paused) Enter(GameState.Playing); }
 
+        /// <summary>Opens the garage screen (time stops while shopping).</summary>
+        public void OpenGarage() { if (State == GameState.Playing) Enter(GameState.Garage); }
+
+        public void CloseGarage()
+        {
+            if (State != GameState.Garage) return;
+            if (RiderProfile.Instance) RiderProfile.Instance.Save();
+            Enter(GameState.Playing);
+        }
+
         /// <summary>Main menu: carry on from the save (or the summary, if a shift had just ended).</summary>
         public void Continue()
         {
@@ -106,7 +118,7 @@ namespace TiffinRush.Core
             {
                 scooter.ResetToSpawn();
                 var fuel = scooter.GetComponent<ScooterFuel>();
-                if (fuel) fuel.AddFuel(1f);
+                if (fuel) fuel.RefillAll();
             }
             if (ShiftManager.Instance) ShiftManager.Instance.RestartShift();
             if (DeliveryManager.Instance) DeliveryManager.Instance.Restart();

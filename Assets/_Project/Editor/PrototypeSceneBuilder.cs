@@ -354,6 +354,7 @@ namespace TiffinRush.EditorTools
             }
 
             BuildFuelStations(used);
+            BuildGarage(used);
 
             int placed = 0, guard = 0;
             while (placed < CustomerAddresses.Length && guard++ < 500)
@@ -583,6 +584,7 @@ namespace TiffinRush.EditorTools
             controller.rearWheel = rear;
             root.AddComponent<ScooterAudio>();
             root.AddComponent<ScooterFuel>();
+            AddScooterGarageParts(root, visual);
 
             SetLayerRecursive(root, VehiclesLayer);
             PrefabUtility.SaveAsPrefabAssetAndConnect(root, $"{PrefabDir}/Scooter.prefab", InteractionMode.AutomatedAction);

@@ -288,7 +288,7 @@ namespace TiffinRush.UI
         readonly TextMeshProUGUI[] values;
 
         static readonly string[] Labels =
-            { "Deliveries", "Earned", "Fuel spent", "Take-home", "Average rating", "XP gained", "Level", "Wallet" };
+            { "Deliveries", "Earned", "Fuel and repairs", "Take-home", "Average rating", "XP gained", "Level", "Wallet" };
 
         public SummaryView(RectTransform parent)
         {

@@ -170,7 +170,7 @@ namespace TiffinRush.Delivery
 
                 case State.GoingToCustomer:
                     TimeLeft -= dt;
-                    FoodHeat = Mathf.Max(0f, FoodHeat - heatLossPerTimeLimit / CurrentOrder.timeLimit * dt);
+                    FoodHeat = Mathf.Max(0f, FoodHeat - heatLossPerTimeLimit * HeatLossFactor / CurrentOrder.timeLimit * dt);
                     if (CanInteractAt(CurrentOrder.customer)) Complete();
                     break;
             }
@@ -306,16 +306,24 @@ namespace TiffinRush.Delivery
 
         void OnCrash(float impact)
         {
+            string wear = ScooterSetup.Instance ? ScooterSetup.Instance.ApplyCrash(impact) : null;
+            string tail = wear != null ? "  " + wear : "";
             if (CurrentState == State.GoingToCustomer)
             {
-                FoodDamage = Mathf.Min(1f, FoodDamage + DeliveryScoring.CrashDamage(impact));
-                ShowMessage($"Crash! Food damaged ({FoodDamage * 100f:0}%).", 2f);
+                FoodDamage = Mathf.Min(1f, FoodDamage + DeliveryScoring.CrashDamage(impact) * CrashDamageFactor);
+                ShowMessage($"Crash! Food damaged ({FoodDamage * 100f:0}%).{tail}", wear != null ? 3.5f : 2f);
             }
             else
             {
-                ShowMessage("Crash! Careful out there.", 1.5f);
+                ShowMessage("Crash! Careful out there." + tail, wear != null ? 3.5f : 1.5f);
             }
         }
+
+        static float HeatLossFactor => RiderProfile.Instance
+            ? UpgradeCatalog.HeatLossFactor(RiderProfile.Instance.UpgradeLevel(UpgradeId.InsulatedBox)) : 1f;
+
+        static float CrashDamageFactor => RiderProfile.Instance
+            ? UpgradeCatalog.CrashDamageFactor(RiderProfile.Instance.UpgradeLevel(UpgradeId.PaddedBox)) : 1f;
 
         public void ShowMessage(string text, float seconds)
         {

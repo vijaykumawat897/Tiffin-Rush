@@ -33,6 +33,7 @@ namespace TiffinRush.UI
         public Color customerColor = new Color(0.25f, 0.95f, 0.45f);
         public Color playerColor = Color.white;
         public Color fuelColor = new Color(0.3f, 0.6f, 1f);
+        public Color garageColor = new Color(0.55f, 0.35f, 0.85f);
         public Color routeColor = new Color(0.25f, 0.62f, 1f);
         public float routeWidth = 7f;
 
@@ -49,6 +50,7 @@ namespace TiffinRush.UI
         TextMeshProUGUI label;
         Image labelBack;
         readonly List<RectTransform> pumps = new List<RectTransform>();
+        RectTransform garageMarker;
         readonly List<RectTransform> routeSegments = new List<RectTransform>();
         readonly List<RectTransform> routeJoints = new List<RectTransform>();
         RectTransform routeLayer;
@@ -141,6 +143,12 @@ namespace TiffinRush.UI
                 pumps.Add(pump.rectTransform);
             }
 
+            var garage = UIFactory.Panel(mapArea, "Garage", garageColor, UIFactory.RoundedSmall);
+            garage.rectTransform.Place(UIFactory.Center, Vector2.zero, new Vector2(22f, 22f));
+            var g = UIFactory.Text(garage.transform, "G", "G", 15f, Color.white, TextAlignmentOptions.Center, true);
+            g.rectTransform.Stretch();
+            garageMarker = garage.rectTransform;
+
             targetDotImage = Marker(mapArea, "Target", UIFactory.Circle, 24f, out targetDot);
             targetArrowImage = Marker(mapArea, "Target Arrow", UIFactory.Arrow, 30f, out targetArrow);
             Marker(mapArea, "Fuel Arrow", UIFactory.Arrow, 24f, out fuelArrow).color = fuelColor;
@@ -200,6 +208,18 @@ namespace TiffinRush.UI
             player.localEulerAngles = new Vector3(0f, 0f, NorthUp ? -scooter.transform.eulerAngles.y : 0f);
 
             north.anchoredPosition = ClampToEdge(ToMap(p + Vector3.forward * 1000f, p), edge);
+
+            if (garageMarker)
+            {
+                bool shown = false;
+                if (GarageZone.Instance)
+                {
+                    Vector2 gp = ToMap(GarageZone.Instance.transform.position, p);
+                    shown = Mathf.Abs(gp.x) <= Half - 10f && Mathf.Abs(gp.y) <= Half - 10f;
+                    garageMarker.anchoredPosition = gp;
+                }
+                garageMarker.gameObject.SetActive(shown);
+            }
 
             // Pumps, and the nearest one for the low-fuel arrow.
             var stations = FuelStation.All;
