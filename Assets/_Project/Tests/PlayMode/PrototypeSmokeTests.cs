@@ -6,6 +6,7 @@ using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using TiffinRush.Core;
 using TiffinRush.Delivery;
+using TiffinRush.Routing;
 using TiffinRush.UI;
 using TiffinRush.Vehicle;
 
@@ -229,6 +230,31 @@ namespace TiffinRush.Tests
             yield return null;
             Assert.AreEqual(DeliveryManager.State.GoingToRestaurant, manager.CurrentState);
             Assert.IsFalse(phone.IsOpen, "The phone tucks away again after answering");
+        }
+
+        [UnityTest]
+        public IEnumerator Gps_RoutesToRestaurant_AlongTheRoads()
+        {
+            yield return LoadScene();
+            var manager = DeliveryManager.Instance;
+            Assert.IsNotNull(RoadNetwork.Instance, "No road graph in the scene");
+            Assert.Greater(RoadNetwork.Instance.edges.Count, 40);
+            float t = 0f;
+            while (manager.CurrentState == DeliveryManager.State.WaitingForOrder && t < 10f)
+            {
+                t += Time.deltaTime;
+                yield return null;
+            }
+            manager.AcceptCurrentOffer();
+            var gps = GpsNavigator.Instance;
+            Assert.IsNotNull(gps, "No GPS");
+            gps.Refresh();
+            Assert.IsTrue(gps.HasRoute, "GPS should find a route to the restaurant");
+            float straight = Vector3.Distance(Object.FindFirstObjectByType<ScooterController>().transform.position,
+                manager.CurrentTargetPoint.transform.position);
+            Assert.GreaterOrEqual(gps.RouteDistance, straight - 1f, "A road route is never shorter than a straight line");
+            Assert.Less(gps.RouteDistance, straight * 2.5f + 60f, "Route should not wander");
+            Assert.AreNotEqual(TurnKind.None, gps.NextTurn.kind);
         }
 
         [UnityTest]

@@ -8,6 +8,7 @@ using UnityEngine.Rendering.Universal;
 using TiffinRush.CameraSystem;
 using TiffinRush.Core;
 using TiffinRush.Delivery;
+using TiffinRush.Routing;
 using TiffinRush.UI;
 using TiffinRush.Vehicle;
 
@@ -101,6 +102,8 @@ namespace TiffinRush.EditorTools
             BuildGround(town);
             var blockTypes = BuildBlocks(town);
             BuildRoadMarkings(town);
+            var roads = town.gameObject.AddComponent<RoadNetwork>();
+            roads.BuildGrid(new Vector3(-Pitch / 2f, 0f, -Pitch / 2f), Pitch, Blocks + 1, Blocks + 1); // road centre lines and junctions
             BuildBoundary(town);
             SetStaticRecursive(town.gameObject);
 
@@ -117,6 +120,7 @@ namespace TiffinRush.EditorTools
             systems.AddComponent<RiderProfile>();
             systems.AddComponent<ShiftManager>();
             systems.AddComponent<DeliveryManager>();
+            systems.AddComponent<GpsNavigator>();
             systems.AddComponent<Minimap>();
             systems.AddComponent<GameUI>();
 

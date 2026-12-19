@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 using TiffinRush.Core;
+using TiffinRush.Routing;
 using TiffinRush.Vehicle;
 
 namespace TiffinRush.Delivery
@@ -58,6 +59,8 @@ namespace TiffinRush.Delivery
         [Header("Interaction")]
         [Tooltip("Must be slower than this (km/h) to pick up or hand over food.")]
         public float maxInteractSpeedKmh = 8f;
+
+        readonly List<Vector3> routeBuffer = new List<Vector3>();
 
         public State CurrentState { get; private set; }
         public Order CurrentOrder { get; private set; }
@@ -202,6 +205,14 @@ namespace TiffinRush.Delivery
             float straight = Vector3.Distance(scooter.transform.position, restaurant.transform.position)
                              + Vector3.Distance(restaurant.transform.position, customer.transform.position);
             float route = straight * routeFactor;
+            var roads = RoadNetwork.Instance;
+            if (roads)
+            {
+                // Real road distances when the town has a road graph (the estimate above is the fallback).
+                float leg1 = roads.Plan(scooter.transform.position, restaurant.transform.position, routeBuffer);
+                float leg2 = roads.Plan(restaurant.transform.position, customer.transform.position, routeBuffer);
+                if (leg1 >= 0f && leg2 >= 0f) route = leg1 + leg2;
+            }
             var shift = ShiftManager.Instance;
             bool rush = shift && shift.IsRush;
             float multiplier = shift ? shift.PayMultiplier : 1f;

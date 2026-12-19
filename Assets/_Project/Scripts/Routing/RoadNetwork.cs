@@ -1,0 +1,51 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace TiffinRush.Routing
+{
+    /// <summary>
+    /// The town's roads as a graph: intersections (nodes) joined by road centre lines (edges).
+    /// The scene builder fills it; the GPS plans routes on it.
+    /// </summary>
+    public class RoadNetwork : MonoBehaviour
+    {
+        public static RoadNetwork Instance { get; private set; }
+
+        public List<Vector3> nodes = new List<Vector3>();
+        public List<Vector2Int> edges = new List<Vector2Int>();
+
+        void Awake() => Instance = this;
+
+        void OnDestroy()
+        {
+            if (Instance == this) Instance = null;
+        }
+
+        public float Plan(Vector3 from, Vector3 to, List<Vector3> route) => RoutePlanner.Plan(nodes, edges, from, to, route);
+
+        /// <summary>Fills the graph with a regular grid of roads (used by the scene builder).</summary>
+        public void BuildGrid(Vector3 origin, float spacing, int countX, int countZ)
+        {
+            nodes.Clear();
+            edges.Clear();
+            for (int z = 0; z < countZ; z++)
+            for (int x = 0; x < countX; x++)
+                nodes.Add(origin + new Vector3(x * spacing, 0f, z * spacing));
+            for (int z = 0; z < countZ; z++)
+            for (int x = 0; x < countX; x++)
+            {
+                int i = z * countX + x;
+                if (x + 1 < countX) edges.Add(new Vector2Int(i, i + 1));
+                if (z + 1 < countZ) edges.Add(new Vector2Int(i, i + countX));
+            }
+        }
+
+        void OnDrawGizmosSelected()
+        {
+            Gizmos.color = Color.cyan;
+            foreach (var e in edges)
+                if (e.x < nodes.Count && e.y < nodes.Count)
+                    Gizmos.DrawLine(nodes[e.x] + Vector3.up * 0.3f, nodes[e.y] + Vector3.up * 0.3f);
+        }
+    }
+}

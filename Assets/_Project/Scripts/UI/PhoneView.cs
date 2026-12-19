@@ -400,7 +400,7 @@ namespace TiffinRush.UI
                     step1.text = pickup ? "1  Pick up" : "1  Picked up";
                     step2.color = pickup ? UIPalette.TextDim : UIPalette.Green;
                     activePlace.text = (pickup ? o.restaurant : o.customer).displayName;
-                    activeDistance.text = UIFormat.Distance(deliveries.DistanceToTarget);
+                    activeDistance.text = UIFormat.Distance(Routing.GpsNavigator.DistanceOr(deliveries.DistanceToTarget));
                     float t = deliveries.TimeLeft;
                     activeTimer.text = t >= 0f ? UIFormat.Timer(t) + " left" : "LATE " + UIFormat.Timer(-t);
                     activeTimer.color = t < 20f ? UIPalette.Red : UIPalette.Text;

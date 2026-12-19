@@ -5,6 +5,7 @@ using UnityEngine.Rendering.Universal;
 using UnityEngine.UI;
 using TiffinRush.Core;
 using TiffinRush.Delivery;
+using TiffinRush.Routing;
 using TiffinRush.Vehicle;
 
 namespace TiffinRush.UI
@@ -32,6 +33,8 @@ namespace TiffinRush.UI
         public Color customerColor = new Color(0.25f, 0.95f, 0.45f);
         public Color playerColor = Color.white;
         public Color fuelColor = new Color(0.3f, 0.6f, 1f);
+        public Color routeColor = new Color(0.25f, 0.62f, 1f);
+        public float routeWidth = 7f;
 
         ScooterController scooter;
         ScooterFuel fuel;
@@ -46,6 +49,12 @@ namespace TiffinRush.UI
         TextMeshProUGUI label;
         Image labelBack;
         readonly List<RectTransform> pumps = new List<RectTransform>();
+        readonly List<RectTransform> routeSegments = new List<RectTransform>();
+        readonly List<RectTransform> routeJoints = new List<RectTransform>();
+        RectTransform routeLayer;
+        Image turnBack;
+        TextMeshProUGUI turnText;
+        const int MaxRouteSegments = 40;
 
         public Camera MapCamera => mapCamera;
         public RectTransform View => view;
@@ -96,7 +105,7 @@ namespace TiffinRush.UI
         public void BuildView(RectTransform parent)
         {
             float s = sizeOnScreen;
-            view = UIFactory.Rect(parent, "Minimap").Place(UIFactory.TopRight, new Vector2(-24f, -24f), new Vector2(s, s + 48f));
+            view = UIFactory.Rect(parent, "Minimap").Place(UIFactory.TopRight, new Vector2(-24f, -24f), new Vector2(s, s + 92f));
 
             var frame = UIFactory.Panel(view, "Frame", new Color(0f, 0f, 0f, 0.8f), UIFactory.RoundedSmall);
             frame.rectTransform.Place(UIFactory.TopCenter, new Vector2(0f, 4f), new Vector2(s + 8f, s + 8f));
@@ -106,6 +115,20 @@ namespace TiffinRush.UI
             var raw = mapArea.gameObject.AddComponent<RawImage>();
             raw.raycastTarget = false;
             raw.texture = mapTexture;
+
+            // GPS route, under all markers.
+            routeLayer = UIFactory.Rect(mapArea, "Route").Place(UIFactory.Center, Vector2.zero, Vector2.zero);
+            for (int i = 0; i < MaxRouteSegments; i++)
+            {
+                var seg = UIFactory.Solid(routeLayer, "Segment", routeColor).rectTransform;
+                seg.pivot = new Vector2(0f, 0.5f);
+                seg.anchorMin = seg.anchorMax = new Vector2(0.5f, 0.5f);
+                routeSegments.Add(seg);
+                var joint = UIFactory.Solid(routeLayer, "Joint", routeColor);
+                joint.sprite = UIFactory.Circle;
+                joint.rectTransform.Place(UIFactory.Center, Vector2.zero, new Vector2(routeWidth, routeWidth));
+                routeJoints.Add(joint.rectTransform);
+            }
 
             for (int i = 0; i < 6; i++)
             {
@@ -127,9 +150,14 @@ namespace TiffinRush.UI
             north = n.rectTransform.Place(UIFactory.Center, Vector2.zero, new Vector2(26f, 26f));
 
             labelBack = UIFactory.Panel(view, "Label", UIPalette.Panel, UIFactory.RoundedSmall);
-            labelBack.rectTransform.Place(UIFactory.BottomCenter, Vector2.zero, new Vector2(s + 8f, 38f));
+            labelBack.rectTransform.Place(UIFactory.TopCenter, new Vector2(0f, -s - 6f), new Vector2(s + 8f, 38f));
             label = UIFactory.Text(labelBack.transform, "Text", "", 22f, Color.white, TextAlignmentOptions.Center, true);
             label.rectTransform.Stretch();
+
+            turnBack = UIFactory.Panel(view, "Turn", UIPalette.Panel, UIFactory.RoundedSmall);
+            turnBack.rectTransform.Place(UIFactory.TopCenter, new Vector2(0f, -s - 48f), new Vector2(s + 8f, 40f));
+            turnText = UIFactory.Text(turnBack.transform, "Text", "", 22f, Color.white, TextAlignmentOptions.Center, true);
+            turnText.rectTransform.Stretch(10f, 0f, 10f, 0f);
 
             if (mapTexture) raw.texture = mapTexture;
         }
@@ -209,6 +237,7 @@ namespace TiffinRush.UI
             targetDot.gameObject.SetActive(false);
             targetArrow.gameObject.SetActive(false);
             labelBack.gameObject.SetActive(target);
+            UpdateRoute(p, target);
             if (!target) return;
 
             Color c = target.kind == DeliveryPointKind.Restaurant ? restaurantColor : customerColor;
@@ -229,8 +258,57 @@ namespace TiffinRush.UI
             }
 
             string what = target.kind == DeliveryPointKind.Restaurant ? "Pick up" : "Deliver";
-            label.text = $"{what}  {UIFormat.Distance(manager.DistanceToTarget)}";
+            label.text = $"{what}  {UIFormat.Distance(GpsNavigator.DistanceOr(manager.DistanceToTarget))}";
             label.color = c;
+        }
+
+        void UpdateRoute(Vector3 p, DeliveryPoint target)
+        {
+            var gps = GpsNavigator.Instance;
+            bool show = target && gps && gps.HasRoute;
+            int used = 0;
+            if (show)
+            {
+                var route = gps.Route;
+                // Start the line at the scooter, then follow the road points, then hop to the address.
+                Vector2 prev = Vector2.zero;
+                for (int i = 0; i <= route.Count && used < MaxRouteSegments; i++)
+                {
+                    Vector2 next = i < route.Count ? ToMap(route[i], p) : ToMap(target.transform.position, p);
+                    Vector2 d = next - prev;
+                    float len = d.magnitude;
+                    if (len > 0.5f)
+                    {
+                        var seg = routeSegments[used];
+                        seg.gameObject.SetActive(true);
+                        seg.anchoredPosition = prev;
+                        seg.sizeDelta = new Vector2(len, routeWidth);
+                        seg.localEulerAngles = new Vector3(0f, 0f, Mathf.Atan2(d.y, d.x) * Mathf.Rad2Deg);
+                        routeJoints[used].gameObject.SetActive(true);
+                        routeJoints[used].anchoredPosition = next;
+                        used++;
+                    }
+                    prev = next;
+                }
+            }
+            for (int i = used; i < MaxRouteSegments; i++)
+            {
+                routeSegments[i].gameObject.SetActive(false);
+                routeJoints[i].gameObject.SetActive(false);
+            }
+
+            var hint = show ? gps.NextTurn : default;
+            turnBack.gameObject.SetActive(show && hint.kind != TurnKind.None);
+            if (!turnBack.gameObject.activeSelf) return;
+            string distance = UIFormat.Distance(Mathf.Max(0f, hint.distance));
+            switch (hint.kind)
+            {
+                case TurnKind.Left: turnText.text = hint.distance < 8f ? "Turn left now" : $"Turn left in {distance}"; break;
+                case TurnKind.Right: turnText.text = hint.distance < 8f ? "Turn right now" : $"Turn right in {distance}"; break;
+                case TurnKind.TurnAround: turnText.text = UIFormat.Colored("Turn around", UIPalette.Yellow); break;
+                case TurnKind.Arrive: turnText.text = $"Arrive in {distance}"; break;
+                default: turnText.text = $"Straight {distance}"; break;
+            }
         }
 
         static void PointArrow(RectTransform arrow, Vector2 at)

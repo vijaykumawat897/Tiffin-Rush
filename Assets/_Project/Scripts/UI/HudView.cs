@@ -166,7 +166,7 @@ namespace TiffinRush.UI
         void BuildHelp(RectTransform root)
         {
             var panel = UIFactory.Panel(root, "Controls", UIPalette.Panel);
-            panel.rectTransform.Place(UIFactory.TopRight, new Vector2(-24f, -384f), new Vector2(360f, 384f));
+            panel.rectTransform.Place(UIFactory.TopRight, new Vector2(-24f, -436f), new Vector2(360f, 384f));
             panel.gameObject.AddComponent<CanvasGroup>();
             help = panel.gameObject.AddComponent<UIScreen>();
 
@@ -264,7 +264,7 @@ namespace TiffinRush.UI
             orderTimer.text = t >= 0f ? UIFormat.Timer(t) : $"LATE {UIFormat.Timer(-t)}";
             orderTimer.color = t < 20f ? UIPalette.Red : UIPalette.Text;
             orderPlace.text = (pickup ? order.restaurant : order.customer).displayName;
-            orderInfo.text = $"{UIFormat.Distance(deliveries.DistanceToTarget)} away     Pay {UIFormat.Money(order.pay)}";
+            orderInfo.text = $"{UIFormat.Distance(Routing.GpsNavigator.DistanceOr(deliveries.DistanceToTarget))} away     Pay {UIFormat.Money(order.pay)}";
 
             if (!pickup)
             {
