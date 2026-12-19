@@ -25,6 +25,12 @@ namespace TiffinRush.World
         public Material[] walls;
         public Material[] awnings;
         public Material waterTank;
+        [Tooltip("Raised divider down the middle of divided roads: kerb sides and planted top.")]
+        public Material dividerKerb;
+        public Material dividerTop;
+
+        /// <summary>Divider: width, kerb height, and how far it stops short of a junction's edge.</summary>
+        public const float DividerWidth = 1.2f, DividerHeight = 0.3f, DividerGap = 1.5f;
 
         [Tooltip("No buildings inside these circles (x, z, radius): restaurants, pumps, the garage.")]
         public List<Vector3> keepClear = new List<Vector3>();
@@ -62,20 +68,53 @@ namespace TiffinRush.World
 
         // ------------------------------------------------------------------ Roads
 
+        /// <summary>
+        /// Roads come in three kinds by width: colony lanes (no markings), two-lane roads with a
+        /// dashed white centre line, and divided roads with a raised, planted divider that only
+        /// opens at junctions, so riders cross or turn round there and nowhere else.
+        /// </summary>
         void BuildRoads()
         {
             var file = Layout.File;
             var foot = new MeshBuilder();
             var road = new MeshBuilder();
             var paint = new MeshBuilder();
+            var kerb = new MeshBuilder();
+            var top = new MeshBuilder();
+            Transform dividerColliders = null;
+            if (Application.isPlaying)
+            {
+                dividerColliders = new GameObject("Divider Colliders").transform;
+                dividerColliders.SetParent(generated.transform, false);
+            }
+
+            var degree = new int[Layout.Nodes.Length];
+            var dividedAt = new int[Layout.Nodes.Length];
+            foreach (var e in file.edges)
+            {
+                degree[e.a]++; degree[e.b]++;
+                if (e.width >= Routing.RoadNetwork.DividedWidth) { dividedAt[e.a]++; dividedAt[e.b]++; }
+            }
+            // The divider runs on through a bend between two divided roads and to the map's edge;
+            // at a junction (or where the road narrows) it stops short so traffic can cross.
+            float DividerStop(int node) =>
+                degree[node] == 1 || (degree[node] == 2 && dividedAt[node] == 2) ? 0f : Layout.NodeRadius[node] + DividerGap;
+
             foreach (var e in file.edges)
             {
                 Vector2 a = Layout.Nodes[e.a], b = Layout.Nodes[e.b];
                 float half = e.width * 0.5f;
                 foot.Strip(a, b, half + CityLayout.FootpathWidth, FootpathY);
                 road.Strip(a, b, half, AsphaltY);
-                if (e.width >= 9f) Dashes(paint, a, b, Layout.NodeRadius[e.a] + 2f, Layout.NodeRadius[e.b] + 2f);
+                if (e.width >= Routing.RoadNetwork.DividedWidth)
+                    Divider(kerb, top, dividerColliders, a, b, DividerStop(e.a), DividerStop(e.b));
+                else if (e.width >= 9f)
+                    Dashes(paint, a, b, Layout.NodeRadius[e.a] + 2f, Layout.NodeRadius[e.b] + 2f);
             }
+            // Fill the joint where a divider bends.
+            for (int i = 0; i < Layout.Nodes.Length; i++)
+                if (degree[i] == 2 && dividedAt[i] == 2)
+                    DividerPost(kerb, top, dividerColliders, Layout.Nodes[i]);
             for (int i = 0; i < Layout.Nodes.Length; i++)
             {
                 if (Layout.NodeRadius[i] <= 0f) continue;
@@ -85,6 +124,40 @@ namespace TiffinRush.World
             AddMesh("Footpaths", foot.ToMesh("Footpaths"), footpath);
             AddMesh("Roads", road.ToMesh("Roads"), asphalt);
             AddMesh("Road Markings", paint.ToMesh("Road Markings"), roadPaint);
+            AddMesh("Dividers", kerb.ToMesh("Dividers"), dividerKerb ? dividerKerb : footpath);
+            AddMesh("Divider Planting", top.ToMesh("Divider Planting"), dividerTop ? dividerTop : footpath);
+        }
+
+        static void Divider(MeshBuilder kerb, MeshBuilder top, Transform colliders, Vector2 a, Vector2 b, float skipStart, float skipEnd)
+        {
+            float len = Vector2.Distance(a, b);
+            if (len - skipStart - skipEnd < 1f) return;
+            Vector2 dir = (b - a) / len;
+            Vector2 p0 = a + dir * skipStart, p1 = b - dir * skipEnd;
+            Vector2 mid = (p0 + p1) * 0.5f;
+            float pieceLen = Vector2.Distance(p0, p1);
+            var rot = Quaternion.LookRotation(new Vector3(dir.x, 0f, dir.y));
+            DividerBlock(kerb, top, colliders, mid, rot, pieceLen);
+        }
+
+        static void DividerPost(MeshBuilder kerb, MeshBuilder top, Transform colliders, Vector2 at)
+        {
+            // An octagon-ish post from two crossed blocks covers any bend angle.
+            DividerBlock(kerb, top, colliders, at, Quaternion.identity, DividerWidth);
+            DividerBlock(kerb, top, colliders, at, Quaternion.Euler(0f, 45f, 0f), DividerWidth);
+        }
+
+        static void DividerBlock(MeshBuilder kerb, MeshBuilder top, Transform colliders, Vector2 at, Quaternion rot, float length)
+        {
+            var c = new Vector3(at.x, 0f, at.y);
+            kerb.Box(c + Vector3.up * (DividerHeight * 0.5f), rot, new Vector3(DividerWidth, DividerHeight, length));
+            top.Box(c + Vector3.up * (DividerHeight + 0.01f), rot, new Vector3(DividerWidth - 0.3f, 0.04f, Mathf.Max(0.1f, length - 0.3f)));
+            if (!colliders) return;
+            // Taller than it looks, so a scooter cannot hop it.
+            var col = new GameObject("Divider").transform;
+            col.SetParent(colliders, false);
+            col.SetPositionAndRotation(c + Vector3.up * 0.6f, rot);
+            col.gameObject.AddComponent<BoxCollider>().size = new Vector3(DividerWidth, 1.2f, length);
         }
 
         static void Dashes(MeshBuilder mb, Vector2 a, Vector2 b, float skipStart, float skipEnd)

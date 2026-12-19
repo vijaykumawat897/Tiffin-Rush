@@ -31,6 +31,8 @@ namespace TiffinRush.Traffic
         readonly Dictionary<int, TrafficCar> junctionOwner = new Dictionary<int, TrafficCar>();
         List<int>[] neighbours;
         readonly List<Vector2Int> laneEdges = new List<Vector2Int>();
+        readonly Dictionary<long, float> laneOffsets = new Dictionary<long, float>();
+        float[] nodeHalf;
         RoadNetwork roads;
 
         public IReadOnlyList<TrafficCar> Cars => cars;
@@ -64,16 +66,30 @@ namespace TiffinRush.Traffic
             var nodes = roads.nodes;
             float longest = 0f;
             foreach (var p in vehiclePrefabs) if (p) longest = Mathf.Max(longest, p.length);
-            float minLength = 2f * (junctionHalf + longest * 0.5f) + 2f;
-            float laneClearance = 2f * (laneOffset + 1.2f) + 1f;
+
+            // Each road's lane sits left of its centre line (or divider); wide junctions push the
+            // stop lines back so waiting vehicles stay clear of the road they are joining.
+            laneOffsets.Clear();
+            nodeHalf = new float[nodes.Count];
+            for (int i = 0; i < nodeHalf.Length; i++) nodeHalf[i] = junctionHalf;
+            for (int i = 0; i < roads.edges.Count; i++)
+            {
+                var e = roads.edges[i];
+                float width = roads.WidthOf(i);
+                laneOffsets[Key(e.x, e.y)] = LaneOffsetFor(width, laneOffset);
+                float half = Mathf.Max(junctionHalf, width * 0.5f + 1.5f);
+                nodeHalf[e.x] = Mathf.Max(nodeHalf[e.x], half);
+                nodeHalf[e.y] = Mathf.Max(nodeHalf[e.y], half);
+            }
 
             var kept = new List<Vector2Int>();
             var lengths = new List<float>();
             foreach (var e in roads.edges)
             {
                 float len = Vector3.Distance(nodes[e.x], nodes[e.y]);
-                if (len >= minLength) { kept.Add(e); lengths.Add(len); }
+                if (len >= nodeHalf[e.x] + nodeHalf[e.y] + longest + 2f) { kept.Add(e); lengths.Add(len); }
             }
+            float Clearance(Vector2Int a, Vector2Int b) => LaneOffset(a.x, a.y) + LaneOffset(b.x, b.y) + 2.4f + 1f;
 
             // Side-by-side roads: keep the longer one.
             var drop = new bool[kept.Count];
@@ -86,10 +102,10 @@ namespace TiffinRush.Traffic
                 if (shared >= 0)
                 {
                     // Roads meeting at a sharp angle: their lanes overlap beyond the junction.
-                    float skip = junctionHalf + longest;
-                    if (!SharpFork(nodes, a, b, shared, skip, laneClearance) && !SharpFork(nodes, b, a, shared, skip, laneClearance)) continue;
+                    float skip = nodeHalf[shared] + longest, clearance = Clearance(a, b);
+                    if (!SharpFork(nodes, a, b, shared, skip, clearance) && !SharpFork(nodes, b, a, shared, skip, clearance)) continue;
                 }
-                else if (SegmentDistance(nodes[a.x], nodes[a.y], nodes[b.x], nodes[b.y]) >= laneClearance) continue;
+                else if (SegmentDistance(nodes[a.x], nodes[a.y], nodes[b.x], nodes[b.y]) >= Clearance(a, b)) continue;
                 if (lengths[i] >= lengths[j]) drop[j] = true; else drop[i] = true;
             }
             laneEdges.Clear();
@@ -150,6 +166,27 @@ namespace TiffinRush.Traffic
             return Mathf.Min(Mathf.Min(PointTo(a, c, d), PointTo(b, c, d)), Mathf.Min(PointTo(c, a, b), PointTo(d, a, b)));
         }
 
+        static long Key(int a, int b) => a < b ? ((long)a << 32) | (uint)b : ((long)b << 32) | (uint)a;
+
+        /// <summary>
+        /// Lane centre distance from the road's centre line for a road of this width: the
+        /// standard offset on lanes, mid-carriageway on two-lane roads, and mid-way between the
+        /// divider and the kerb on divided roads. Width 0 (not recorded) gives the standard offset.
+        /// </summary>
+        public static float LaneOffsetFor(float width, float standard)
+        {
+            if (width < 9f) return standard;
+            if (width < RoadNetwork.DividedWidth) return width * 0.25f - 0.15f;
+            float divider = World.CityGenerator.DividerWidth * 0.5f;
+            return divider + (width * 0.5f - divider) * 0.5f;
+        }
+
+        /// <summary>Lane offset on the road between nodes a and b.</summary>
+        public float LaneOffset(int a, int b) => laneOffsets.TryGetValue(Key(a, b), out float o) ? o : laneOffset;
+
+        /// <summary>Distance from junction 'node' to where vehicle noses stop.</summary>
+        public float JunctionHalfAt(int node) => nodeHalf != null && node >= 0 && node < nodeHalf.Length ? nodeHalf[node] : junctionHalf;
+
         /// <summary>Roads traffic drives on (see BuildLaneGraph).</summary>
         public IReadOnlyList<Vector2Int> LaneEdges => laneEdges;
 
@@ -179,8 +216,9 @@ namespace TiffinRush.Traffic
                 bool flip = Random.value < 0.5f;
                 int from = flip ? edge.y : edge.x, to = flip ? edge.x : edge.y;
                 Vector3 a = roads.nodes[from], b = roads.nodes[to];
-                Vector3 start = TrafficLanes.LaneStart(a, b, laneOffset, junctionHalf);
-                Vector3 stop = TrafficLanes.StopLine(a, b, laneOffset, junctionHalf);
+                float offset = LaneOffset(from, to);
+                Vector3 start = TrafficLanes.LaneStart(a, b, offset, JunctionHalfAt(from));
+                Vector3 stop = TrafficLanes.StopLine(a, b, offset, JunctionHalfAt(to));
                 float along = Random.Range(0.15f, 0.7f);
                 Vector3 pos = Vector3.Lerp(start, stop, along);
 

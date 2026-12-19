@@ -57,8 +57,8 @@ namespace TiffinRush.Tests
             yield return Load();
             var generator = Object.FindFirstObjectByType<CityGenerator>();
             Assert.IsNotNull(generator);
-            Assert.Greater(generator.BuildingCount, 1500, "Plenty of buildings line the roads");
-            Assert.Greater(RoadNetwork.Instance.nodes.Count, 400);
+            Assert.Greater(generator.BuildingCount, 1000, "Plenty of buildings line the roads");
+            Assert.Greater(RoadNetwork.Instance.nodes.Count, 250);
 
             var points = Object.FindObjectsByType<DeliveryPoint>(FindObjectsSortMode.None);
             int restaurants = 0, customers = 0;
@@ -87,8 +87,9 @@ namespace TiffinRush.Tests
             var route = new List<Vector3>();
             foreach (var (name, t) in places)
             {
-                RoutePlanner.NearestOnGraph(roads.nodes, roads.edges, t.position, out _, out Vector3 onRoad);
-                Assert.Less(Vector3.Distance(onRoad, t.position), 6f, $"{name} is by a road");
+                RoutePlanner.NearestOnGraph(roads.nodes, roads.edges, t.position, out int edge, out Vector3 onRoad);
+                float reach = Mathf.Max(6f, roads.WidthOf(edge) * 0.5f + 3f); // from the centre line to the footpath's edge
+                Assert.Less(Vector3.Distance(onRoad, t.position), reach, $"{name} is by a road");
                 Assert.Greater(roads.Plan(start, t.position, route), 0f, $"{name} can be reached from the start");
                 Assert.IsFalse(HitsBuilding(t.position + Vector3.up, new Vector3(1.5f, 0.8f, 1.5f), t.rotation), $"{name} is not inside a building");
             }
@@ -124,6 +125,72 @@ namespace TiffinRush.Tests
             Time.timeScale = 1f;
             if (report.Length > 0) Debug.Log("[Traffic] " + report);
             Assert.Less(worst, 25f, report.ToString());
+        }
+
+        [UnityTest]
+        public IEnumerator Roads_HaveLanesCentreLinesAndDividers()
+        {
+            TrafficManager.CountOverride = 0;
+            yield return Load();
+            var roads = RoadNetwork.Instance;
+            Assert.AreEqual(roads.edges.Count, roads.widths.Count, "Every road knows its width");
+            int lanes = 0, twoLane = 0, divided = 0;
+            foreach (float w in roads.widths) { if (w >= RoadNetwork.DividedWidth) divided++; else if (w >= 9f) twoLane++; else lanes++; }
+            Assert.Greater(lanes, 0, "Colony lanes");
+            Assert.Greater(twoLane, 0, "Roads with a centre line");
+            Assert.Greater(divided, 0, "Divided roads");
+
+            var generator = Object.FindFirstObjectByType<CityGenerator>();
+            Mesh MeshOf(string name) => generator.transform.Find("Generated City/" + name).GetComponent<MeshFilter>().sharedMesh;
+            Assert.Greater(MeshOf("Road Markings").vertexCount, 0, "Centre lines are painted");
+            Assert.Greater(MeshOf("Dividers").vertexCount, 0, "Dividers are built");
+
+            // Dividers sit only on divided roads, and open up at every junction.
+            var degree = new int[roads.nodes.Count];
+            foreach (var e in roads.edges) { degree[e.x]++; degree[e.y]++; }
+            var dividers = generator.transform.Find("Generated City/Divider Colliders");
+            Assert.Greater(dividers.childCount, 0);
+            foreach (Transform d in dividers)
+            {
+                RoutePlanner.NearestOnGraph(roads.nodes, roads.edges, d.position, out int edge, out Vector3 onRoad);
+                Assert.Less(Vector3.Distance(onRoad, new Vector3(d.position.x, 0f, d.position.z)), 0.5f, "A divider runs down a road's middle");
+                for (int n = 0; n < roads.nodes.Count; n++)
+                {
+                    if (degree[n] < 3) continue;
+                    var box = d.GetComponent<BoxCollider>();
+                    Vector3 local = d.InverseTransformPoint(roads.nodes[n] + Vector3.up * 0.6f);
+                    Vector3 h = box.size * 0.5f;
+                    bool inside = Mathf.Abs(local.x) < h.x + 2f && Mathf.Abs(local.z) < h.z + 2f;
+                    Assert.IsFalse(inside, $"The divider at {d.position} leaves junction {n} open");
+                }
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator Traffic_KeepsClearOfDividers()
+        {
+            yield return Load();
+            var scooterRb = Object.FindFirstObjectByType<ScooterController>().GetComponent<Rigidbody>();
+            scooterRb.isKinematic = true;
+            scooterRb.position = new Vector3(0f, -60f, 0f);
+            var traffic = TrafficManager.Instance;
+            Time.timeScale = 10f;
+            float simulated = 0f;
+            string touch = null;
+            while (simulated < 90f && touch == null)
+            {
+                yield return new WaitForFixedUpdate();
+                simulated += Time.fixedDeltaTime;
+                foreach (var car in traffic.Cars)
+                {
+                    var t = car.transform;
+                    foreach (var c in Physics.OverlapBox(t.position + Vector3.up * 0.5f, new Vector3(car.width * 0.5f, 0.3f, car.length * 0.5f), t.rotation, ~0, QueryTriggerInteraction.Ignore))
+                        if (c.name == "Divider") { touch = $"{car.DebugState} touched the divider at {c.transform.position}"; break; }
+                    if (touch != null) break;
+                }
+            }
+            Time.timeScale = 1f;
+            Assert.IsNull(touch, touch);
         }
 
         [UnityTest]

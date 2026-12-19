@@ -13,6 +13,14 @@ namespace TiffinRush.Routing
 
         public List<Vector3> nodes = new List<Vector3>();
         public List<Vector2Int> edges = new List<Vector2Int>();
+        [Tooltip("Width of each edge's road in metres (map cities). Empty: every road is the standard width.")]
+        public List<float> widths = new List<float>();
+
+        /// <summary>Roads at least this wide have a raised divider down the middle.</summary>
+        public const float DividedWidth = 13f;
+
+        /// <summary>Width of edge i's road, or 0 when the network does not record widths.</summary>
+        public float WidthOf(int edge) => edge >= 0 && edge < widths.Count ? widths[edge] : 0f;
 
         void Awake() => Instance = this;
 

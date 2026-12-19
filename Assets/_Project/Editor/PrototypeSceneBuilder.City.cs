@@ -109,7 +109,7 @@ namespace TiffinRush.EditorTools
             Box("Outer Grass", town, new Vector3(size / 2f, -0.52f, size / 2f), new Vector3(size + 2400f, 1f, size + 2400f), Mat("Grass", new Color(0.35f, 0.55f, 0.28f)), collider: false);
             var roads = town.gameObject.AddComponent<RoadNetwork>();
             foreach (var n in layout.Nodes) roads.nodes.Add(new Vector3(n.x, 0f, n.y));
-            foreach (var e in layout.File.edges) roads.edges.Add(new Vector2Int(e.a, e.b));
+            foreach (var e in layout.File.edges) { roads.edges.Add(new Vector2Int(e.a, e.b)); roads.widths.Add(e.width); }
             var concrete = Mat("Concrete Wall", new Color(0.55f, 0.55f, 0.55f));
             const float wallH = 1.5f;
             Box("Wall W", town, new Vector3(-0.5f, wallH / 2f, size / 2f), new Vector3(1f, wallH, size + 2f), concrete);
@@ -236,6 +236,8 @@ namespace TiffinRush.EditorTools
             generator.footpath = Mat("Sidewalk", new Color(0.68f, 0.66f, 0.62f));
             generator.roadPaint = Mat("Road Paint", new Color(0.95f, 0.95f, 0.90f));
             generator.waterTank = Mat("Water Tank", new Color(0.12f, 0.12f, 0.12f));
+            generator.dividerKerb = Mat("Divider Kerb", new Color(0.86f, 0.80f, 0.22f));
+            generator.dividerTop = Mat("Divider Planting", new Color(0.30f, 0.50f, 0.22f));
             var walls = new Material[JaipurWalls.Length];
             for (int i = 0; i < walls.Length; i++) walls[i] = Mat($"Jaipur Wall {i}", JaipurWalls[i]);
             generator.walls = walls;

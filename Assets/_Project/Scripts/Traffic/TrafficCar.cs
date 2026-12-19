@@ -85,10 +85,10 @@ namespace TiffinRush.Traffic
 
         /// <summary>
         /// Distance from a junction's centre to this vehicle's centre at the stop line: the nose
-        /// stays outside the junction (manager.junctionHalf is where noses stop), so turning
+        /// stays outside the junction (JunctionHalfAt is where noses stop), so turning
         /// vehicles never have to squeeze past someone waiting.
         /// </summary>
-        float JunctionHalf => manager.junctionHalf + length * 0.5f;
+        float JunctionHalf(int node) => manager.JunctionHalfAt(node) + length * 0.5f;
 
         /// <summary>One stretch of path: a straight lane or a curve through a junction.</summary>
         struct Piece
@@ -119,8 +119,8 @@ namespace TiffinRush.Traffic
             Vector3 a = manager.Node(fromNode), b = manager.Node(toNode);
             var p = new Piece
             {
-                a = TrafficLanes.LaneStart(a, b, manager.laneOffset, JunctionHalf),
-                b = TrafficLanes.StopLine(a, b, manager.laneOffset, JunctionHalf)
+                a = TrafficLanes.LaneStart(a, b, manager.LaneOffset(fromNode, toNode), JunctionHalf(fromNode)),
+                b = TrafficLanes.StopLine(a, b, manager.LaneOffset(fromNode, toNode), JunctionHalf(toNode))
             };
             p.length = Vector3.Distance(p.a, p.b);
             return p;
@@ -132,8 +132,8 @@ namespace TiffinRush.Traffic
             var p = new Piece
             {
                 curve = true,
-                a = TrafficLanes.StopLine(a, b, manager.laneOffset, JunctionHalf),
-                b = TrafficLanes.LaneStart(b, n, manager.laneOffset, JunctionHalf)
+                a = TrafficLanes.StopLine(a, b, manager.LaneOffset(fromNode, atNode), JunctionHalf(atNode)),
+                b = TrafficLanes.LaneStart(b, n, manager.LaneOffset(atNode, toNode), JunctionHalf(atNode))
             };
             p.c = TrafficLanes.TurnControl(p.a, TrafficLanes.Dir(a, b), p.b, TrafficLanes.Dir(b, n));
             p.length = TrafficLanes.BezierLength(p.a, p.c, p.b);
