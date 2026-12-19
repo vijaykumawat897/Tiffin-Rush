@@ -47,6 +47,47 @@ namespace TiffinRush.Tests
         }
 
         [Test]
+        public void Corners_AreRoundedLikeKerbs_AndStillNoBulge()
+        {
+            var arms = new List<JunctionShape.Arm> { Arm(1, 0, 7.5f), Arm(-1, 0, 7.5f), Arm(0, 1, 3.5f) };
+            var ring = new List<Vector2>();
+            var trim = new float[3];
+            JunctionShape.Build(Vector2.zero, arms, ring, trim, 4f);
+
+            Assert.AreEqual(7.5f, trim[0], 0.01f, "The main road's strip starts where the kerb curve ends");
+            Assert.AreEqual(11.5f, trim[2], 0.01f, "So does the lane's");
+            Assert.IsFalse(ring.Exists(p => Vector2.Distance(p, new Vector2(3.5f, 7.5f)) < 0.3f), "No sharp corner");
+            var centre = new Vector2(7.5f, 11.5f); // kerb curve centre for the east corner
+            int onCurve = ring.FindAll(p => p.x > 3.4f && p.y > 7.4f && Mathf.Abs(Vector2.Distance(p, centre) - 4f) < 0.01f).Count;
+            Assert.GreaterOrEqual(onCurve, 3, "The corner follows a 4 m curve");
+            foreach (var p in ring)
+            {
+                Assert.LessOrEqual(Mathf.Abs(p.y), 11.5f + 0.01f);
+                if (p.y > 7.5f + 0.01f) Assert.LessOrEqual(Mathf.Abs(p.x), 7.5f + 0.01f, "Only the kerb curve, no bulge");
+            }
+
+            // An angled lane (30 degrees): the acute corner gets a wider curve, and the footpath
+            // follows the kerb curve exactly a footpath's width further out.
+            var angled = new List<JunctionShape.Arm> { Arm(1, 0, 7.5f), Arm(-1, 0, 7.5f), Arm(Mathf.Cos(0.5236f), Mathf.Sin(0.5236f), 3.5f) };
+            var roadRing = new List<Vector2>();
+            var footRing = new List<Vector2>();
+            var footTrim = new float[3];
+            JunctionShape.Build(Vector2.zero, angled, 1.5f, 4f, roadRing, footRing, trim, footTrim);
+            foreach (var p in roadRing) Assert.Less(p.magnitude, 50f, "No long spike at the acute corner");
+            // The sharp corner point of the acute side, which rounding must remove.
+            float sAcute = (3.5f + 7.5f * Mathf.Cos(0.5236f)) / Mathf.Sin(0.5236f);
+            var sharp = new Vector2(sAcute, 7.5f);
+            Assert.IsFalse(roadRing.Exists(p => Vector2.Distance(p, sharp) < 1f), "The acute corner is rounded");
+            var footSharp = new Vector2((5f + 9f * Mathf.Cos(0.5236f)) / Mathf.Sin(0.5236f), 9f);
+            Assert.IsFalse(footRing.Exists(p => Vector2.Distance(p, footSharp) < 1f), "So is the footpath's");
+            // Every footpath curve point is 1.5 m outside some asphalt curve point (same centre).
+            int matched = 0;
+            foreach (var f in footRing)
+                if (f.y > 7.6f && f.x > 3.6f && roadRing.Exists(r => Mathf.Abs(Vector2.Distance(r, f) - 1.5f) < 0.2f)) matched++;
+            Assert.Greater(matched, 3, "Footpath and asphalt curves line up");
+        }
+
+        [Test]
         public void DeadEnd_EndsSquare()
         {
             var ring = new List<Vector2>();

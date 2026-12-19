@@ -31,6 +31,9 @@ namespace TiffinRush.World
 
         /// <summary>Divider: width, kerb height, and how far it stops short of a junction's edge.</summary>
         public const float DividerWidth = 1.2f, DividerHeight = 0.3f, DividerGap = 1.5f;
+        /// <summary>Radius of the kerb curve at junction corners (the footpath curves round the same centre).</summary>
+        public const float KerbRadius = 4f;
+
         /// <summary>Half the length of a U-turn gap.</summary>
         public const float UTurnGapHalf = 6f;
 
@@ -106,8 +109,7 @@ namespace TiffinRush.World
             // Junctions: cornered outlines for asphalt and footpath, and where each road's strip starts.
             var roadTrim = new float[file.edges.Length, 2];
             var footTrim = new float[file.edges.Length, 2];
-            BuildJunctions(road, roadTrim, 0f, AsphaltY);
-            BuildJunctions(foot, footTrim, CityLayout.FootpathWidth, FootpathY);
+            BuildJunctions(road, foot, roadTrim, footTrim);
 
             for (int i = 0; i < file.edges.Length; i++)
             {
@@ -133,10 +135,10 @@ namespace TiffinRush.World
         }
 
         /// <summary>
-        /// Fills every junction with its cornered outline (see JunctionShape) and records, per edge
-        /// end, how far from the node that road's strip starts. 'extra' widens every road (footpaths).
+        /// Fills every junction with its asphalt and footpath outlines (see JunctionShape) and
+        /// records, per edge end, how far from the node that road's strips start.
         /// </summary>
-        void BuildJunctions(MeshBuilder mb, float[,] trims, float extra, float y)
+        void BuildJunctions(MeshBuilder road, MeshBuilder foot, float[,] roadTrims, float[,] footTrims)
         {
             var file = Layout.File;
             var at = new List<(int edge, int end)>[Layout.Nodes.Length];
@@ -146,7 +148,8 @@ namespace TiffinRush.World
                 (at[file.edges[i].b] ??= new List<(int, int)>()).Add((i, 1));
             }
             var arms = new List<JunctionShape.Arm>();
-            var ring = new List<Vector2>();
+            var roadRing = new List<Vector2>();
+            var footRing = new List<Vector2>();
             for (int n = 0; n < at.Length; n++)
             {
                 if (at[n] == null || at[n].Count < 2) continue;
@@ -157,12 +160,18 @@ namespace TiffinRush.World
                     var e = file.edges[edge];
                     Vector2 other = Layout.Nodes[end == 0 ? e.b : e.a];
                     float len = Vector2.Distance(c, other);
-                    arms.Add(new JunctionShape.Arm { dir = (other - c) / Mathf.Max(len, 0.01f), half = e.width * 0.5f + extra, length = len });
+                    arms.Add(new JunctionShape.Arm { dir = (other - c) / Mathf.Max(len, 0.01f), half = e.width * 0.5f, length = len });
                 }
-                var trim = new float[arms.Count];
-                JunctionShape.Build(c, arms, ring, trim);
-                for (int k = 0; k < arms.Count; k++) trims[at[n][k].edge, at[n][k].end] = trim[k];
-                mb.Fan(c, ring, y);
+                var roadTrim = new float[arms.Count];
+                var footTrim = new float[arms.Count];
+                JunctionShape.Build(c, arms, CityLayout.FootpathWidth, KerbRadius, roadRing, footRing, roadTrim, footTrim);
+                for (int k = 0; k < arms.Count; k++)
+                {
+                    roadTrims[at[n][k].edge, at[n][k].end] = roadTrim[k];
+                    footTrims[at[n][k].edge, at[n][k].end] = footTrim[k];
+                }
+                road.Fan(c, roadRing, AsphaltY);
+                foot.Fan(c, footRing, FootpathY);
             }
         }
 
