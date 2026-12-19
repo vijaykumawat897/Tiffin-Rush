@@ -6,6 +6,9 @@ using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using TiffinRush.Core;
 using TiffinRush.Delivery;
+using TiffinRush.Traffic;
+using TiffinRush.CameraSystem;
+using TiffinRush.Vehicle;
 using TiffinRush.UI;
 
 namespace TiffinRush.Tests
@@ -70,6 +73,31 @@ namespace TiffinRush.Tests
             deliveries.AcceptCurrentOffer();
             yield return new WaitForSecondsRealtime(0.8f);
             Capture(ui, cam, "ui_riding_order.png");
+
+            // Close-up of traffic: put the scooter 9 m behind a vehicle driving along a lane.
+            TrafficCar lead = null;
+            for (float w = 0f; w < 8f && !lead; w += 0.25f)
+            {
+                foreach (var c in TrafficManager.Instance.Cars)
+                    if (!c.InJunction && c.DistanceToStopLine > 25f) { lead = c; break; }
+                if (!lead) yield return new WaitForSeconds(0.25f);
+            }
+            if (lead)
+            {
+                var scooter = Object.FindFirstObjectByType<ScooterController>();
+                Vector3 spot = lead.transform.position - lead.transform.forward * (lead.length * 0.5f + 7f);
+                spot.y = 0.05f;
+                var rb = scooter.GetComponent<Rigidbody>();
+                rb.position = spot;
+                rb.rotation = lead.transform.rotation;
+                rb.linearVelocity = Vector3.zero;
+                scooter.transform.SetPositionAndRotation(spot, lead.transform.rotation);
+                var follow = cam.GetComponent<FollowCamera>();
+                yield return new WaitForFixedUpdate();
+                if (follow) follow.SnapToTarget();
+                yield return new WaitForSeconds(0.4f);
+                Capture(ui, cam, "traffic_follow.png");
+            }
 
             flow.Pause();
             yield return new WaitForSecondsRealtime(0.5f);

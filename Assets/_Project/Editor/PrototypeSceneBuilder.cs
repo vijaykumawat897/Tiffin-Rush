@@ -19,7 +19,7 @@ namespace TiffinRush.EditorTools
     /// addresses, parked cars, the scooter with rider, camera and game systems.
     /// Menu: Tiffin Rush > Build Prototype Scene. Re-running it rebuilds the scene from scratch.
     /// </summary>
-    public static class PrototypeSceneBuilder
+    public static partial class PrototypeSceneBuilder
     {
         public const string Root = "Assets/_Project";
         public const string ScenePath = Root + "/Scenes/Prototype.unity";
@@ -121,6 +121,7 @@ namespace TiffinRush.EditorTools
             systems.AddComponent<ShiftManager>();
             systems.AddComponent<DeliveryManager>();
             systems.AddComponent<GpsNavigator>();
+            BuildTraffic(systems);
             systems.AddComponent<Minimap>();
             systems.AddComponent<GameUI>();
 

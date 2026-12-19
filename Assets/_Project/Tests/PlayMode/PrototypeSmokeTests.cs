@@ -7,6 +7,7 @@ using UnityEngine.TestTools;
 using TiffinRush.Core;
 using TiffinRush.Delivery;
 using TiffinRush.Routing;
+using TiffinRush.Traffic;
 using TiffinRush.UI;
 using TiffinRush.Vehicle;
 
@@ -25,6 +26,7 @@ namespace TiffinRush.Tests
         {
             SaveSystem.PathOverride = Path.Combine(Application.temporaryCachePath, "playmode_test_save.json");
             GameFlow.StartOnMainMenuOverride = false; // most tests start riding straight away
+            TrafficManager.CountOverride = 0; // riding tests need empty roads; TrafficTests covers traffic
             SaveSystem.Delete();
         }
 
@@ -35,6 +37,7 @@ namespace TiffinRush.Tests
             SaveSystem.Delete();
             SaveSystem.PathOverride = null;
             GameFlow.StartOnMainMenuOverride = null;
+            TrafficManager.CountOverride = null;
         }
 
         IEnumerator LoadScene()
