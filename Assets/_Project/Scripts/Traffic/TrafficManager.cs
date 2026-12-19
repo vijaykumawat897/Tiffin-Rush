@@ -111,8 +111,10 @@ namespace TiffinRush.Traffic
             laneEdges.Clear();
             for (int i = 0; i < kept.Count; i++) if (!drop[i]) laneEdges.Add(kept[i]);
 
-            // Trim dead ends until none are left.
+            // Trim dead ends until none are left, and roads that lead to a divider with no
+            // allowed way on (vehicles would have to cross it).
             var degree = new int[nodes.Count];
+            var rules = roads.Rules;
             bool trimmed = true;
             while (trimmed)
             {
@@ -120,6 +122,22 @@ namespace TiffinRush.Traffic
                 foreach (var e in laneEdges) { degree[e.x]++; degree[e.y]++; }
                 int before = laneEdges.Count;
                 laneEdges.RemoveAll(e => degree[e.x] < 2 || degree[e.y] < 2);
+                if (rules != null && laneEdges.Count == before)
+                {
+                    var adj = new List<int>[nodes.Count];
+                    foreach (var e in laneEdges)
+                    {
+                        (adj[e.x] ??= new List<int>()).Add(e.y);
+                        (adj[e.y] ??= new List<int>()).Add(e.x);
+                    }
+                    bool Stuck(int from, int at)
+                    {
+                        if (!rules.DividerThrough(at)) return false;
+                        foreach (int o in adj[at]) if (o != from && rules.CanTurn(from, at, o)) return false;
+                        return true;
+                    }
+                    laneEdges.RemoveAll(e => Stuck(e.x, e.y) || Stuck(e.y, e.x));
+                }
                 trimmed = laneEdges.Count != before;
             }
 
@@ -253,6 +271,14 @@ namespace TiffinRush.Traffic
         {
             var options = neighbours[at];
             if (options.Count == 1) return options[0];
+            // Never across a divider (left in, left out where it runs past a lane).
+            var rules = roads.Rules;
+            if (rules != null && rules.DividerThrough(at))
+            {
+                var allowed = new List<int>(options.Count);
+                foreach (int o in options) if (o != from && rules.CanTurn(from, at, o)) allowed.Add(o);
+                if (allowed.Count > 0) return allowed[Random.Range(0, allowed.Count)];
+            }
             int pick;
             do pick = options[Random.Range(0, options.Count)];
             while (pick == from);

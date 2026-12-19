@@ -145,9 +145,16 @@ namespace TiffinRush.Tests
             Assert.Greater(MeshOf("Road Markings").vertexCount, 0, "Centre lines are painted");
             Assert.Greater(MeshOf("Dividers").vertexCount, 0, "Dividers are built");
 
-            // Dividers sit only on divided roads, and open up at every junction.
+            // Dividers sit only on divided roads, and open at junctions with main roads and at
+            // U-turn gaps; they run on past colony lanes.
+            var rules = roads.Rules;
+            Assert.IsNotNull(rules);
+            Assert.Greater(roads.dividerGaps.Count, 0, "Long divided roads get U-turn gaps");
             var degree = new int[roads.nodes.Count];
             foreach (var e in roads.edges) { degree[e.x]++; degree[e.y]++; }
+            bool mainJunction = false;
+            for (int n = 0; n < roads.nodes.Count; n++) if (degree[n] >= 3 && !rules.DividerThrough(n)) mainJunction = true;
+            Assert.IsTrue(mainJunction, "Some junctions open the divider");
             var dividers = generator.transform.Find("Generated City/Divider Colliders");
             Assert.Greater(dividers.childCount, 0);
             foreach (Transform d in dividers)
@@ -156,12 +163,12 @@ namespace TiffinRush.Tests
                 Assert.Less(Vector3.Distance(onRoad, new Vector3(d.position.x, 0f, d.position.z)), 0.5f, "A divider runs down a road's middle");
                 for (int n = 0; n < roads.nodes.Count; n++)
                 {
-                    if (degree[n] < 3) continue;
+                    if (rules.DividerThrough(n) || (degree[n] < 3 && !rules.IsGap(n))) continue;
                     var box = d.GetComponent<BoxCollider>();
                     Vector3 local = d.InverseTransformPoint(roads.nodes[n] + Vector3.up * 0.6f);
                     Vector3 h = box.size * 0.5f;
                     bool inside = Mathf.Abs(local.x) < h.x + 2f && Mathf.Abs(local.z) < h.z + 2f;
-                    Assert.IsFalse(inside, $"The divider at {d.position} leaves junction {n} open");
+                    Assert.IsFalse(inside, $"The divider at {d.position} leaves junction or gap {n} open");
                 }
             }
         }

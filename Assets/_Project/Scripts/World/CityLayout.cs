@@ -87,10 +87,21 @@ namespace TiffinRush.World
         const float Cell = 25f;
         const float Reach = 20f; // RoadClearance is exact up to this far from a road
 
+        /// <summary>Longest stretch of divider without a gap; longer runs get U-turn gaps.</summary>
+        public const float MaxDividerRun = 1000f;
+        /// <summary>A U-turn gap moves to a colony lane junction this close to its ideal spot.</summary>
+        const float GapSnap = 100f;
+
+        /// <summary>Nodes with a U-turn gap in the divider.</summary>
+        public readonly List<int> DividerGaps = new List<int>();
+        /// <summary>Turn rules from the dividers (null when the city has no divided roads).</summary>
+        public readonly Routing.RoadRules Rules;
+
         public CityLayout(CityFile file)
         {
             File = file;
             Size = file.size;
+            AddUTurnGaps(file, DividerGaps);
             Nodes = new Vector2[file.nodes.Length];
             for (int i = 0; i < Nodes.Length; i++) Nodes[i] = new Vector2(file.nodes[i].x, file.nodes[i].z);
             NodeRadius = new float[Nodes.Length];
@@ -100,6 +111,123 @@ namespace TiffinRush.World
                 NodeRadius[e.b] = Mathf.Max(NodeRadius[e.b], e.width * 0.5f);
                 AddSegment(Nodes[e.a], Nodes[e.b], e.width * 0.5f);
             }
+            var rules = MakeRules(file, DividerGaps);
+            Rules = rules.AnyDivided ? rules : null;
+        }
+
+        static Routing.RoadRules MakeRules(CityFile file, IEnumerable<int> gaps)
+        {
+            var nodes = new List<Vector2>(file.nodes.Length);
+            foreach (var n in file.nodes) nodes.Add(new Vector2(n.x, n.z));
+            var edges = new List<Vector2Int>(file.edges.Length);
+            var widths = new List<float>(file.edges.Length);
+            foreach (var e in file.edges) { edges.Add(new Vector2Int(e.a, e.b)); widths.Add(e.width); }
+            return new Routing.RoadRules(nodes, edges, widths, gaps);
+        }
+
+        /// <summary>
+        /// Splits every unbroken stretch of divider longer than MaxDividerRun with evenly spaced
+        /// U-turn gaps: at a colony lane junction near the ideal spot if there is one, otherwise at
+        /// a new node in the road's middle. Changes the file's nodes and edges in place.
+        /// </summary>
+        static void AddUTurnGaps(CityFile file, List<int> gaps)
+        {
+            if (file.edges == null) return;
+            var rules = MakeRules(file, null);
+            if (!rules.AnyDivided) return;
+            Vector2 P(int n) => new Vector2(file.nodes[n].x, file.nodes[n].z);
+            var at = new List<int>[file.nodes.Length];
+            for (int i = 0; i < at.Length; i++) at[i] = new List<int>();
+            for (int e = 0; e < file.edges.Length; e++) { at[file.edges[e].a].Add(e); at[file.edges[e].b].Add(e); }
+
+            var seen = new bool[file.edges.Length];
+            var splits = new List<(int edge, Vector2 point)>();
+            for (int s = 0; s < file.edges.Length; s++)
+            {
+                if (seen[s] || !rules.IsDivided(s)) continue;
+                // Grow the run both ways through nodes the divider runs past.
+                seen[s] = true;
+                var path = new LinkedList<(int node, int edge)>(); // node, and the edge leading to it
+                path.AddLast((file.edges[s].a, -1));
+                path.AddLast((file.edges[s].b, s));
+                for (int dir = 0; dir < 2; dir++)
+                {
+                    int node = dir == 0 ? file.edges[s].b : file.edges[s].a;
+                    int came = s;
+                    while (rules.DividerThrough(node))
+                    {
+                        int next = -1;
+                        foreach (int e in at[node]) if (e != came && rules.IsDivided(e) && !seen[e]) { next = e; break; }
+                        if (next < 0) break;
+                        seen[next] = true;
+                        node = file.edges[next].a == node ? file.edges[next].b : file.edges[next].a;
+                        if (dir == 0) path.AddLast((node, next));
+                        else
+                        {
+                            // Prepending: the edge belongs to the node that was first so far.
+                            var first = path.First.Value;
+                            path.RemoveFirst();
+                            path.AddFirst((first.node, next));
+                            path.AddFirst((node, -1));
+                        }
+                        came = next;
+                    }
+                }
+                var list = new List<(int node, int edge)>(path);
+                var along = new float[list.Count];
+                for (int i = 1; i < list.Count; i++) along[i] = along[i - 1] + Vector2.Distance(P(list[i - 1].node), P(list[i].node));
+                float length = along[along.Length - 1];
+                int count = Mathf.FloorToInt(length / MaxDividerRun);
+                for (int k = 1; k <= count; k++)
+                {
+                    float target = length * k / (count + 1);
+                    int best = -1;
+                    float bestOff = GapSnap;
+                    for (int i = 1; i < list.Count - 1; i++)
+                    {
+                        if (at[list[i].node].Count < 3) continue; // a colony lane junction, not a bare bend
+                        float off = Mathf.Abs(along[i] - target);
+                        if (off < bestOff) { bestOff = off; best = list[i].node; }
+                    }
+                    if (best >= 0) { gaps.Add(best); continue; }
+                    for (int i = 1; i < list.Count; i++)
+                        if (along[i] >= target)
+                        {
+                            float t = (target - along[i - 1]) / Mathf.Max(0.01f, along[i] - along[i - 1]);
+                            splits.Add((list[i].edge, Vector2.Lerp(P(list[i - 1].node), P(list[i].node), t)));
+                            break;
+                        }
+                }
+            }
+            if (splits.Count == 0) return;
+
+            var nodes = new List<CityNode>(file.nodes);
+            var edges = new List<CityEdge>(file.edges);
+            foreach (var (edge, point) in splits)
+            {
+                // The edge may already have been split: use whichever piece is nearest the point.
+                int e = edge;
+                float bestD = float.MaxValue;
+                for (int i = 0; i < edges.Count; i++)
+                {
+                    if (i != edge && i < file.edges.Length) continue;
+                    if (edges[i].width != file.edges[edge].width) continue;
+                    var a = new Vector2(nodes[edges[i].a].x, nodes[edges[i].a].z);
+                    var b = new Vector2(nodes[edges[i].b].x, nodes[edges[i].b].z);
+                    Vector2 ab = b - a;
+                    float t = Mathf.Clamp01(Vector2.Dot(point - a, ab) / Mathf.Max(ab.sqrMagnitude, 1e-4f));
+                    float d = Vector2.Distance(a + ab * t, point);
+                    if (d < bestD) { bestD = d; e = i; }
+                }
+                var old = edges[e];
+                int n = nodes.Count;
+                nodes.Add(new CityNode { x = point.x, z = point.y });
+                edges[e] = new CityEdge { a = old.a, b = n, kind = old.kind, width = old.width };
+                edges.Add(new CityEdge { a = n, b = old.b, kind = old.kind, width = old.width });
+                gaps.Add(n);
+            }
+            file.nodes = nodes.ToArray();
+            file.edges = edges.ToArray();
         }
 
         public static CityLayout FromJson(string json) => new CityLayout(JsonUtility.FromJson<CityFile>(json));

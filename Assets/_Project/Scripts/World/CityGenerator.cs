@@ -31,6 +31,8 @@ namespace TiffinRush.World
 
         /// <summary>Divider: width, kerb height, and how far it stops short of a junction's edge.</summary>
         public const float DividerWidth = 1.2f, DividerHeight = 0.3f, DividerGap = 1.5f;
+        /// <summary>Half the length of a U-turn gap.</summary>
+        public const float UTurnGapHalf = 6f;
 
         [Tooltip("No buildings inside these circles (x, z, radius): restaurants, pumps, the garage.")]
         public List<Vector3> keepClear = new List<Vector3>();
@@ -70,8 +72,9 @@ namespace TiffinRush.World
 
         /// <summary>
         /// Roads come in three kinds by width: colony lanes (no markings), two-lane roads with a
-        /// dashed white centre line, and divided roads with a raised, planted divider that only
-        /// opens at junctions, so riders cross or turn round there and nowhere else.
+        /// dashed white centre line, and divided roads with a raised, planted divider. The divider
+        /// opens at junctions with other main roads and at U-turn gaps (see RoadRules); it runs on
+        /// past colony lanes, which can only turn left in and left out.
         /// </summary>
         void BuildRoads()
         {
@@ -89,16 +92,16 @@ namespace TiffinRush.World
             }
 
             var degree = new int[Layout.Nodes.Length];
-            var dividedAt = new int[Layout.Nodes.Length];
-            foreach (var e in file.edges)
+            foreach (var e in file.edges) { degree[e.a]++; degree[e.b]++; }
+            var rules = Layout.Rules;
+            // The divider runs on past bends and colony lanes and to the map's edge; it stops
+            // short of junctions with main roads, and leaves a U-turn gap where one is planned.
+            float DividerStop(int node)
             {
-                degree[e.a]++; degree[e.b]++;
-                if (e.width >= Routing.RoadNetwork.DividedWidth) { dividedAt[e.a]++; dividedAt[e.b]++; }
+                if (degree[node] == 1 || (rules != null && rules.DividerThrough(node))) return 0f;
+                if (rules != null && rules.IsGap(node)) return UTurnGapHalf;
+                return Layout.NodeRadius[node] + DividerGap;
             }
-            // The divider runs on through a bend between two divided roads and to the map's edge;
-            // at a junction (or where the road narrows) it stops short so traffic can cross.
-            float DividerStop(int node) =>
-                degree[node] == 1 || (degree[node] == 2 && dividedAt[node] == 2) ? 0f : Layout.NodeRadius[node] + DividerGap;
 
             foreach (var e in file.edges)
             {
@@ -113,7 +116,7 @@ namespace TiffinRush.World
             }
             // Fill the joint where a divider bends.
             for (int i = 0; i < Layout.Nodes.Length; i++)
-                if (degree[i] == 2 && dividedAt[i] == 2)
+                if (rules != null && rules.DividerThrough(i))
                     DividerPost(kerb, top, dividerColliders, Layout.Nodes[i]);
             for (int i = 0; i < Layout.Nodes.Length; i++)
             {
