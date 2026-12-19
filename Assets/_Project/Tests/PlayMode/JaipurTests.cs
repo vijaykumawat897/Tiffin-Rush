@@ -149,7 +149,43 @@ namespace TiffinRush.Tests
             // U-turn gaps; they run on past colony lanes.
             var rules = roads.Rules;
             Assert.IsNotNull(rules);
-            Assert.Greater(roads.dividerGaps.Count, 0, "Long divided roads get U-turn gaps");
+            Assert.AreEqual(9, roads.dividerGaps.Count, "U-turn gaps: 2 + 2 on the middle road, 1 on the left, 2 + 2 on the right");
+
+            // Every road is properly joined: crossings are junctions, no road ends inside another
+            // without joining it, and nothing (with its footpath) reaches past the boundary wall.
+            var nodes2 = new List<Vector2>();
+            foreach (var n in roads.nodes) nodes2.Add(new Vector2(n.x, n.z));
+            float size = generator.Layout.Size;
+            var used = new bool[nodes2.Count];
+            foreach (var e in roads.edges) { used[e.x] = true; used[e.y] = true; }
+            float Cross(Vector2 o, Vector2 p, Vector2 q) => (p.x - o.x) * (q.y - o.y) - (p.y - o.y) * (q.x - o.x);
+            for (int i = 0; i < roads.edges.Count; i++)
+            {
+                var e = roads.edges[i];
+                float reach = roads.widths[i] * 0.5f + CityLayout.FootpathWidth;
+                foreach (int n in new[] { e.x, e.y })
+                {
+                    var p = nodes2[n];
+                    Assert.GreaterOrEqual(Mathf.Min(Mathf.Min(p.x, p.y), Mathf.Min(size - p.x, size - p.y)), reach, $"Road at {p} stays inside the wall");
+                }
+                for (int j = i + 1; j < roads.edges.Count; j++)
+                {
+                    var f = roads.edges[j];
+                    if (f.x == e.x || f.x == e.y || f.y == e.x || f.y == e.y) continue;
+                    Vector2 a = nodes2[e.x], b = nodes2[e.y], c = nodes2[f.x], d = nodes2[f.y];
+                    bool crosses = Cross(a, b, c) * Cross(a, b, d) < 0f && Cross(c, d, a) * Cross(c, d, b) < 0f;
+                    Assert.IsFalse(crosses, $"Roads crossing near {a} meet at a junction");
+                }
+                for (int n = 0; n < nodes2.Count; n++)
+                {
+                    if (n == e.x || n == e.y || !used[n]) continue;
+                    Vector2 a = nodes2[e.x], ab = nodes2[e.y] - a;
+                    float t = Vector2.Dot(nodes2[n] - a, ab) / ab.sqrMagnitude;
+                    if (t <= 0.02f || t >= 0.98f) continue;
+                    float off = Vector2.Distance(a + ab * t, nodes2[n]);
+                    Assert.GreaterOrEqual(off, roads.widths[i] * 0.5f + 1f, $"The road ending at {nodes2[n]} joins the road beside it");
+                }
+            }
             var degree = new int[roads.nodes.Count];
             foreach (var e in roads.edges) { degree[e.x]++; degree[e.y]++; }
             bool mainJunction = false;

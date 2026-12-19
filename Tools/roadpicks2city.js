@@ -16,7 +16,8 @@ if (picks.edges.length !== city.edges.length) throw new Error('picks do not matc
 
 const MERGE = 4;        // points closer than this are one node
 const SNAP = 10;        // a loose end this close to another road is joined to it
-const ON_ROAD = 1.5;    // a node this close to a road's middle splits the road there
+const ON_ROAD = 1;      // a node within a road's asphalt plus this splits the road there
+const WALL_GAP = 2;     // road edge + footpath stay this far inside the boundary wall
 const MIN_EDGE = 8;     // shorter edges are collapsed into a junction
 const MIN_STUB = 12;    // shorter dead ends are dropped
 const STRAIGHT = Math.cos(4 * Math.PI / 180);
@@ -59,6 +60,21 @@ function nodeAt(p) {
 let edges = segs.map(s => ({ a: nodeAt(s.a), b: nodeAt(s.b), w: s.w })).filter(e => e.a !== e.b);
 const P = i => nodes[i];
 
+// ---- 3b. Keep every road (with its footpath) inside the boundary wall.
+function insetFromWall() {
+  const widest = new Array(nodes.length).fill(0);
+  edges.forEach(e => { widest[e.a] = Math.max(widest[e.a], e.w); widest[e.b] = Math.max(widest[e.b], e.w); });
+  let moved = 0;
+  nodes.forEach((p, n) => {
+    if (!widest[n]) return;
+    const m = widest[n] / 2 + 1.5 + WALL_GAP;
+    const q = [Math.max(m, Math.min(city.size - m, p[0])), Math.max(m, Math.min(city.size - m, p[1]))];
+    if (q[0] !== p[0] || q[1] !== p[1]) { nodes[n] = q; moved++; }
+  });
+  return moved;
+}
+const inset = insetFromWall();
+
 // ---- 4. Loose ends that stop just short of a road: join them to it.
 function degrees() { const d = new Array(nodes.length).fill(0); edges.forEach(e => { d[e.a]++; d[e.b]++; }); return d; }
 let snapped = 0;
@@ -67,7 +83,7 @@ let snapped = 0;
   for (let n = 0; n < nodes.length; n++) {
     if (deg[n] !== 1) continue;
     const p = P(n);
-    if (Math.min(p[0], p[1], city.size - p[0], city.size - p[1]) < 6) continue; // runs off the map
+    if (Math.min(p[0], p[1], city.size - p[0], city.size - p[1]) < 6 + 7.5 + 1.5 + WALL_GAP) continue; // runs to the wall
     const own = edges.find(e => e.a === n || e.b === n), other = own.a === n ? own.b : own.a;
     const dir = [p[0] - P(other)[0], p[1] - P(other)[1]], dl = Math.hypot(...dir);
     let best = null;
@@ -96,16 +112,20 @@ function crossPoint(a, b, c, d) {
   const t = ((c[0] - a[0]) * s[1] - (c[1] - a[1]) * s[0]) / den, u = ((c[0] - a[0]) * r[1] - (c[1] - a[1]) * r[0]) / den;
   return t > 0.001 && t < 0.999 && u > 0.001 && u < 0.999 ? [a[0] + t * r[0], a[1] + t * r[1]] : null;
 }
-let crossings = 0;
-for (let changed = true, guard = 0; changed && guard < 50; guard++) {
+let crossings = 0, joinedOnRoad = 0;
+const widestAt = n => edges.reduce((w, e) => e.a === n || e.b === n ? Math.max(w, e.w) : w, 0);
+for (let changed = true, guard = 0; changed && guard < 100000; guard++) {
   changed = false;
   for (let i = 0; i < edges.length && !changed; i++) {
     const e = edges[i];
-    // a node on this road's middle
+    // A node inside this road's asphalt (a lane ending on it, or a junction drawn a little off
+    // the road's line): pull it onto the centre line and make it a junction.
     for (let n = 0; n < nodes.length; n++) {
       if (n === e.a || n === e.b) continue;
       const r = project(P(n), P(e.a), P(e.b));
-      if (r.d < ON_ROAD && r.t > 0.02 && r.t < 0.98) { edges.splice(i, 1, { a: e.a, b: n, w: e.w }, { a: n, b: e.b, w: e.w }); changed = true; break; }
+      if (r.d >= e.w / 2 + ON_ROAD || r.t <= 0.02 || r.t >= 0.98) continue;
+      if (r.d > 0.5) { if (widestAt(n) >= e.w) continue; nodes[n] = r.q; joinedOnRoad++; }
+      edges.splice(i, 1, { a: e.a, b: n, w: e.w }, { a: n, b: e.b, w: e.w }); changed = true; break;
     }
     if (changed) break;
     for (let j = i + 1; j < edges.length; j++) {
@@ -181,7 +201,44 @@ for (let changed = true; changed;) {
   stubs += before - edges.length; changed = edges.length !== before;
 }
 
-// ---- 9. Write it out with the unused nodes removed.
+insetFromWall(); // merges above may have nudged a node back towards the wall
+
+// ---- 9. Check the result: every crossing is a junction, no road ends inside another's asphalt
+// without joining it, no two roads overlap side by side, and nothing reaches past the wall.
+const problems = [];
+edges.forEach((e, i) => {
+  const ew = e.w / 2 + 1.5 + WALL_GAP - 0.01;
+  [e.a, e.b].forEach(n => { const p = P(n); if (Math.min(p[0], p[1], city.size - p[0], city.size - p[1]) < ew) problems.push('past the wall at ' + p.map(v => v.toFixed(0))); });
+  edges.forEach((f, j) => {
+    if (j <= i) return;
+    const shared = [f.a, f.b].filter(n => n === e.a || n === e.b);
+    if (!shared.length && crossPoint(P(e.a), P(e.b), P(f.a), P(f.b))) problems.push('unjoined crossing near ' + P(e.a).map(v => v.toFixed(0)));
+    if (!shared.length) {
+      // Side by side: the shorter road runs within the other's asphalt all along.
+      const [s, l] = dist(P(e.a), P(e.b)) < dist(P(f.a), P(f.b)) ? [e, f] : [f, e];
+      const lim = (s.w + l.w) / 2;
+      const pts = [0.25, 0.5, 0.75].map(t => [P(s.a)[0] + (P(s.b)[0] - P(s.a)[0]) * t, P(s.a)[1] + (P(s.b)[1] - P(s.a)[1]) * t]);
+      if (pts.every(p => project(p, P(l.a), P(l.b)).d < lim)) problems.push('roads overlap near ' + pts[1].map(v => v.toFixed(0)));
+    }
+  });
+  nodes.forEach((p, n) => {
+    if (n === e.a || n === e.b || !edges.some(f => f.a === n || f.b === n)) return;
+    const r = project(p, P(e.a), P(e.b));
+    if (r.d < e.w / 2 + ON_ROAD && r.t > 0.02 && r.t < 0.98) problems.push('road end not joined near ' + p.map(v => v.toFixed(0)));
+  });
+});
+// Roads leaving one junction at a very sharp angle run into each other.
+{
+  const at = new Map(); edges.forEach(e => [e.a, e.b].forEach(n => (at.get(n) || at.set(n, []).get(n)).push(e)));
+  for (const [n, es] of at) for (let i = 0; i < es.length; i++) for (let j = i + 1; j < es.length; j++) {
+    const o1 = es[i].a === n ? es[i].b : es[i].a, o2 = es[j].a === n ? es[j].b : es[j].a;
+    const d1 = [P(o1)[0] - P(n)[0], P(o1)[1] - P(n)[1]], d2 = [P(o2)[0] - P(n)[0], P(o2)[1] - P(n)[1]];
+    const cos = (d1[0] * d2[0] + d1[1] * d2[1]) / (Math.hypot(...d1) * Math.hypot(...d2));
+    if (cos > Math.cos(25 * Math.PI / 180)) problems.push('sharp fork at ' + P(n).map(v => v.toFixed(0)));
+  }
+}
+
+// ---- 10. Write it out with the unused nodes removed.
 const used = [...new Set(edges.flatMap(e => [e.a, e.b]))].sort((a, b) => a - b);
 const index = new Map(used.map((n, i) => [n, i]));
 const out = {
@@ -195,5 +252,6 @@ const deg = degrees();
 const km = w => (edges.filter(e => !w || e.w === w).reduce((t, e) => t + dist(P(e.a), P(e.b)), 0) / 1000).toFixed(1);
 console.log(`${out.nodes.length} nodes, ${out.edges.length} edges, ${km()} km (7 m ${km(7)}, 11 m ${km(11)}, 15 m ${km(15)})`);
 console.log(`${used.filter(n => deg[n] >= 3).length} junctions, ${used.filter(n => deg[n] === 1).length} dead ends`);
-console.log(`retraced drawn roads dropped ${dropDrawn}, city roads under drawn ones ${overdrawn}, loose ends joined ${snapped}, ` +
+console.log(`moved in from the wall ${inset}, joined onto roads ${joinedOnRoad}, retraced drawn roads dropped ${dropDrawn}, city roads under drawn ones ${overdrawn}, loose ends joined ${snapped}, ` +
   `crossings ${crossings}, short edges merged ${collapsed}, bends straightened ${straightened}, cut off ${cutOff}, stubs ${stubs}`);
+console.log(problems.length ? "PROBLEMS (" + problems.length + "):\n  " + [...new Set(problems)].join("\n  ") : "checks: no problems");

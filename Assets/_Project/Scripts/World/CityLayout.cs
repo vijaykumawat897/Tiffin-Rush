@@ -87,10 +87,13 @@ namespace TiffinRush.World
         const float Cell = 25f;
         const float Reach = 20f; // RoadClearance is exact up to this far from a road
 
-        /// <summary>Longest stretch of divider without a gap; longer runs get U-turn gaps.</summary>
-        public const float MaxDividerRun = 1000f;
+        /// <summary>
+        /// A stretch of divider between openings gets one U-turn gap per full this-many metres,
+        /// spaced evenly (a 435 m stretch gets 2, a 385 m stretch 1, a 190 m stretch none).
+        /// </summary>
+        public const float UTurnSpacing = 200f;
         /// <summary>A U-turn gap moves to a colony lane junction this close to its ideal spot.</summary>
-        const float GapSnap = 100f;
+        const float GapSnap = 35f;
 
         /// <summary>Nodes with a U-turn gap in the divider.</summary>
         public readonly List<int> DividerGaps = new List<int>();
@@ -126,8 +129,7 @@ namespace TiffinRush.World
         }
 
         /// <summary>
-        /// Splits every unbroken stretch of divider longer than MaxDividerRun with evenly spaced
-        /// U-turn gaps: at a colony lane junction near the ideal spot if there is one, otherwise at
+        /// Gives every unbroken stretch of divider evenly spaced U-turn gaps (see UTurnSpacing): at a colony lane junction near the ideal spot if there is one, otherwise at
         /// a new node in the road's middle. Changes the file's nodes and edges in place.
         /// </summary>
         static void AddUTurnGaps(CityFile file, List<int> gaps)
@@ -177,7 +179,7 @@ namespace TiffinRush.World
                 var along = new float[list.Count];
                 for (int i = 1; i < list.Count; i++) along[i] = along[i - 1] + Vector2.Distance(P(list[i - 1].node), P(list[i].node));
                 float length = along[along.Length - 1];
-                int count = Mathf.FloorToInt(length / MaxDividerRun);
+                int count = Mathf.FloorToInt(length / UTurnSpacing);
                 for (int k = 1; k <= count; k++)
                 {
                     float target = length * k / (count + 1);
