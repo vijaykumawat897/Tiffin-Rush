@@ -94,6 +94,8 @@ namespace TiffinRush.UI
             mapCamera.targetTexture = mapTexture;
             mapCamera.depth = -10f;
             mapCamera.cullingMask &= ~(1 << 5); // never draw UI
+            int vehicles = LayerMask.NameToLayer("Vehicles");
+            if (vehicles >= 0) mapCamera.cullingMask &= ~(1 << vehicles); // a map, not a radar: no cars, no scooter
 
             var data = go.AddComponent<UniversalAdditionalCameraData>();
             data.renderShadows = false;

@@ -105,6 +105,25 @@ namespace TiffinRush.Tests
         }
 
         [UnityTest]
+        public IEnumerator Minimap_DoesNotShowVehicles()
+        {
+            yield return Load();
+            int layer = LayerMask.NameToLayer("Vehicles");
+            Assert.GreaterOrEqual(layer, 0, "Vehicles layer missing");
+            Camera map = null;
+            foreach (var cam in Object.FindObjectsByType<Camera>(FindObjectsSortMode.None))
+                if (cam.targetTexture) map = cam;
+            Assert.IsNotNull(map, "No minimap camera");
+            Assert.AreEqual(0, map.cullingMask & (1 << layer), "Minimap should skip the Vehicles layer");
+            foreach (var car in TrafficManager.Instance.Cars)
+                foreach (var r in car.GetComponentsInChildren<Renderer>())
+                    Assert.AreEqual(layer, r.gameObject.layer, $"{car.name}/{r.name} would show on the minimap");
+            var scooter = Object.FindFirstObjectByType<ScooterController>();
+            foreach (var r in scooter.GetComponentsInChildren<Renderer>())
+                Assert.AreEqual(layer, r.gameObject.layer, $"Scooter part {r.name} would show on the minimap");
+        }
+
+        [UnityTest]
         public IEnumerator Traffic_BrakesForTheRider()
         {
             yield return Load();

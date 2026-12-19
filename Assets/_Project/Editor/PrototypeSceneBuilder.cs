@@ -515,6 +515,7 @@ namespace TiffinRush.EditorTools
                 var paint = Mat($"Car Paint {c}", colors[c], smoothness: 0.6f);
                 Box("Body", car, new Vector3(0f, 0.65f, 0f), new Vector3(1.8f, 0.8f, 4.2f), paint);
                 Box("Cabin", car, new Vector3(0f, 1.35f, -0.2f), new Vector3(1.6f, 0.6f, 2.2f), glass, collider: false);
+                SetLayerRecursive(car.gameObject, VehiclesLayer);
                 placed++;
             }
         }
@@ -583,6 +584,7 @@ namespace TiffinRush.EditorTools
             root.AddComponent<ScooterAudio>();
             root.AddComponent<ScooterFuel>();
 
+            SetLayerRecursive(root, VehiclesLayer);
             PrefabUtility.SaveAsPrefabAssetAndConnect(root, $"{PrefabDir}/Scooter.prefab", InteractionMode.AutomatedAction);
             return root;
         }
@@ -707,6 +709,16 @@ namespace TiffinRush.EditorTools
             if (rotation.HasValue) g.transform.localRotation = rotation.Value;
             Object.DestroyImmediate(g.GetComponent<Collider>());
             return g;
+        }
+
+        /// <summary>Layer for anything that moves or parks on the road; the minimap leaves it out.</summary>
+        static int VehiclesLayer => LayerMask.NameToLayer("Vehicles");
+
+        static void SetLayerRecursive(GameObject go, int layer)
+        {
+            if (layer < 0) return;
+            go.layer = layer;
+            foreach (Transform child in go.transform) SetLayerRecursive(child.gameObject, layer);
         }
 
         static void SetStaticRecursive(GameObject go)

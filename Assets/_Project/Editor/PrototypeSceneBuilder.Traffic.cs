@@ -30,6 +30,7 @@ namespace TiffinRush.EditorTools
         static TrafficCar SaveVehicle(GameObject root, string name)
         {
             string path = $"{TrafficPrefabDir}/{name}.prefab";
+            SetLayerRecursive(root, VehiclesLayer);
             var prefab = PrefabUtility.SaveAsPrefabAsset(root, path);
             Object.DestroyImmediate(root);
             return prefab.GetComponent<TrafficCar>();
