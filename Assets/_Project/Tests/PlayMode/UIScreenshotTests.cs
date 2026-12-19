@@ -134,6 +134,19 @@ namespace TiffinRush.Tests
                 yield return null;
             }
 
+            // City map with a route to the far pump.
+            flow.OpenMap();
+            yield return new WaitForSecondsRealtime(0.3f);
+            var places = ui.CityMap.Places;
+            for (int i = 0; i < places.Count; i++)
+                if (places[i].name == "City Petrol North") ui.CityMap.NavigateTo(i);
+            yield return new WaitForSecondsRealtime(0.4f);
+            Capture(ui, cam, "ui_city_map.png");
+            flow.CloseMap();
+            yield return new WaitForSecondsRealtime(0.4f);
+            Capture(ui, cam, "minimap_waypoint.png");
+            Routing.GpsNavigator.Instance.ClearWaypoint();
+
             flow.Pause();
             yield return new WaitForSecondsRealtime(0.5f);
             Capture(ui, cam, "ui_pause.png");

@@ -12,7 +12,8 @@ namespace TiffinRush.Core
         Playing,
         Paused,
         ShiftSummary,
-        Garage
+        Garage,
+        Map
     }
 
     /// <summary>
@@ -64,11 +65,17 @@ namespace TiffinRush.Core
 
         void Update()
         {
+            if (GameInput.MapPressed)
+            {
+                if (State == GameState.Playing) OpenMap();
+                else if (State == GameState.Map) CloseMap();
+            }
             if (!GameInput.PausePressed) return;
             if (TryCloseOverlay != null && TryCloseOverlay()) return;
             if (State == GameState.Playing) Pause();
             else if (State == GameState.Paused) Resume();
             else if (State == GameState.Garage) CloseGarage();
+            else if (State == GameState.Map) CloseMap();
         }
 
         public void Enter(GameState state)
@@ -92,6 +99,10 @@ namespace TiffinRush.Core
 
         public void Pause() { if (State == GameState.Playing) Enter(GameState.Paused); }
         public void Resume() { if (State == GameState.Paused) Enter(GameState.Playing); }
+
+        /// <summary>Opens the full-screen city map (time stops while it is open).</summary>
+        public void OpenMap() { if (State == GameState.Playing) Enter(GameState.Map); }
+        public void CloseMap() { if (State == GameState.Map) Enter(GameState.Playing); }
 
         /// <summary>Opens the garage screen (time stops while shopping).</summary>
         public void OpenGarage() { if (State == GameState.Playing) Enter(GameState.Garage); }

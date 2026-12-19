@@ -28,6 +28,7 @@ namespace TiffinRush.UI
         public SettingsView Settings { get; private set; }
         public SummaryView Summary { get; private set; }
         public GarageView Garage { get; private set; }
+        public CityMapView CityMap { get; private set; }
 
         AudioSource audioSource;
         AudioClip notifyClip;
@@ -58,6 +59,7 @@ namespace TiffinRush.UI
             Phone = new PhoneView(root, PlayNotify);
             Summary = new SummaryView(root);
             Garage = new GarageView(root);
+            CityMap = new CityMapView(root);
             Pause = new PauseView(root, () => OpenSettings(Pause.Screen, Pause.FirstButton));
             MainMenu = new MainMenuView(root, () => OpenSettings(MainMenu.Screen, MainMenu.FirstButton));
             Settings = new SettingsView(root);
@@ -74,6 +76,7 @@ namespace TiffinRush.UI
             if (GameFlow.Instance) GameFlow.Instance.StateChanged -= OnStateChanged;
             if (RiderProfile.Instance) RiderProfile.Instance.LeveledUp -= OnLeveledUp;
             if (notifyClip) Destroy(notifyClip);
+            CityMap?.Dispose();
         }
 
         void Start()
@@ -98,6 +101,9 @@ namespace TiffinRush.UI
             Pause.Screen.Show(newState == GameState.Paused);
             Summary.Screen.Show(newState == GameState.ShiftSummary);
             Garage.Screen.Show(newState == GameState.Garage);
+            CityMap.Screen.Show(newState == GameState.Map);
+            if (newState == GameState.Map) CityMap.Open();
+            else CityMap.Close();
 
             switch (newState)
             {
@@ -112,6 +118,10 @@ namespace TiffinRush.UI
                     Phone.SetOpen(false);
                     Summary.Refresh();
                     UIFactory.Select(Summary.FirstButton);
+                    break;
+                case GameState.Map:
+                    Phone.SetOpen(false);
+                    UIFactory.Select(CityMap.FirstButton);
                     break;
                 case GameState.Garage:
                     Phone.SetOpen(false);
@@ -130,6 +140,7 @@ namespace TiffinRush.UI
             if (Hud.Screen.Visible) Hud.Tick();
             Phone.Tick(playing);
             if (state == GameState.Garage) Garage.Tick();
+            if (state == GameState.Map) CityMap.Tick();
 
             // Keep a selection in menus for keyboard and gamepad users (mouse clicks on empty space clear it).
             if (!playing && EventSystem.current && !EventSystem.current.currentSelectedGameObject && AnyNavigationInput())
@@ -139,6 +150,7 @@ namespace TiffinRush.UI
                 else if (state == GameState.Paused) UIFactory.Select(Pause.FirstButton);
                 else if (state == GameState.ShiftSummary) UIFactory.Select(Summary.FirstButton);
                 else if (state == GameState.Garage) UIFactory.Select(Garage.FirstButton);
+                else if (state == GameState.Map) UIFactory.Select(CityMap.FirstButton);
             }
         }
 

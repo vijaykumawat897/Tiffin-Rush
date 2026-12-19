@@ -167,7 +167,7 @@ namespace TiffinRush.UI
         void BuildHelp(RectTransform root)
         {
             var panel = UIFactory.Panel(root, "Controls", UIPalette.Panel);
-            panel.rectTransform.Place(UIFactory.TopRight, new Vector2(-24f, -436f), new Vector2(360f, 384f));
+            panel.rectTransform.Place(UIFactory.TopRight, new Vector2(-24f, -436f), new Vector2(360f, 416f));
             panel.gameObject.AddComponent<CanvasGroup>();
             help = panel.gameObject.AddComponent<UIScreen>();
 
@@ -181,6 +181,7 @@ namespace TiffinRush.UI
                 { "E", "Accept / pick up / deliver / fuel" },
                 { "Q", "Decline order" },
                 { "Tab", "Phone (1 2 3 switch tabs)" },
+                { "M", "City map: pick a place to go" },
                 { "H", "Horn" },
                 { "R", "Reset scooter" },
                 { "Esc", "Pause" },

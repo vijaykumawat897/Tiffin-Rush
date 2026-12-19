@@ -28,6 +28,40 @@ namespace TiffinRush.Routing
         public float RouteDistance { get; private set; } = -1f;
         public TurnHint NextTurn { get; private set; }
 
+        [Tooltip("A waypoint counts as reached within this many metres.")]
+        public float arriveRadius = 12f;
+
+        /// <summary>A place picked on the city map. While set, the GPS routes here instead of to the order.</summary>
+        public bool HasWaypoint { get; private set; }
+        public Vector3 WaypointPosition { get; private set; }
+        public string WaypointName { get; private set; } = "";
+
+        /// <summary>Where the GPS is heading: the waypoint, else the current pickup or drop-off.</summary>
+        public bool TryGetTarget(out Vector3 position)
+        {
+            if (HasWaypoint) { position = WaypointPosition; return true; }
+            var manager = DeliveryManager.Instance;
+            var point = manager ? manager.CurrentTargetPoint : null;
+            position = point ? point.transform.position : Vector3.zero;
+            return point;
+        }
+
+        public void SetWaypoint(Vector3 position, string name)
+        {
+            HasWaypoint = true;
+            WaypointPosition = position;
+            WaypointName = string.IsNullOrEmpty(name) ? "Pin" : name;
+            Refresh();
+        }
+
+        public void ClearWaypoint()
+        {
+            if (!HasWaypoint) return;
+            HasWaypoint = false;
+            WaypointName = "";
+            Refresh();
+        }
+
         void Awake() => Instance = this;
 
         void OnDestroy()
@@ -41,15 +75,15 @@ namespace TiffinRush.Routing
         {
             if (Time.unscaledTime < nextRefresh) return;
             nextRefresh = Time.unscaledTime + refreshInterval;
+            CheckWaypointReached();
             Refresh();
         }
 
         public void Refresh()
         {
             var roads = RoadNetwork.Instance;
-            var manager = DeliveryManager.Instance;
-            var target = manager ? manager.CurrentTargetPoint : null;
-            if (!roads || !scooter || !target)
+            bool hasTarget = TryGetTarget(out Vector3 to);
+            if (!roads || !scooter || !hasTarget)
             {
                 route.Clear();
                 RouteDistance = -1f;
@@ -57,7 +91,7 @@ namespace TiffinRush.Routing
                 return;
             }
 
-            Vector3 from = scooter.transform.position, to = target.transform.position;
+            Vector3 from = scooter.transform.position;
             float length = roads.Plan(from, to, route);
             if (length < 0f)
             {
@@ -72,11 +106,26 @@ namespace TiffinRush.Routing
             NextTurn = hint;
         }
 
-        /// <summary>Road distance when known, otherwise the given straight-line distance.</summary>
+        void CheckWaypointReached()
+        {
+            if (!HasWaypoint || !scooter) return;
+            if (Flat(scooter.transform.position - WaypointPosition).magnitude > arriveRadius) return;
+            string name = WaypointName;
+            ClearWaypoint();
+            if (DeliveryManager.Instance)
+                DeliveryManager.Instance.ShowMessage(DeliveryManager.Instance.HasOrder
+                    ? $"Arrived at {name}. GPS is back on your order."
+                    : $"Arrived at {name}.", 3f);
+        }
+
+        /// <summary>
+        /// Road distance to the order target when the GPS is routing there, otherwise the given
+        /// straight-line distance (for example while heading to a waypoint instead).
+        /// </summary>
         public static float DistanceOr(float straightLine)
         {
             var gps = Instance;
-            return gps && gps.RouteDistance >= 0f ? gps.RouteDistance : straightLine;
+            return gps && !gps.HasWaypoint && gps.RouteDistance >= 0f ? gps.RouteDistance : straightLine;
         }
 
         static Vector3 Flat(Vector3 v) => new Vector3(v.x, 0f, v.z);

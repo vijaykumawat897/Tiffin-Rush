@@ -34,6 +34,7 @@ namespace TiffinRush.UI
         public Color playerColor = Color.white;
         public Color fuelColor = new Color(0.3f, 0.6f, 1f);
         public Color garageColor = new Color(0.55f, 0.35f, 0.85f);
+        public Color waypointColor = new Color(1f, 0.92f, 0.35f);
         public Color routeColor = new Color(0.25f, 0.62f, 1f);
         public float routeWidth = 7f;
 
@@ -45,7 +46,7 @@ namespace TiffinRush.UI
 
         // view
         RectTransform view;
-        RectTransform player, targetDot, targetArrow, fuelArrow, north;
+        RectTransform player, targetDot, targetArrow, fuelArrow, north, orderDot;
         Image targetDotImage, targetArrowImage;
         TextMeshProUGUI label;
         Image labelBack;
@@ -117,8 +118,12 @@ namespace TiffinRush.UI
             var mapArea = UIFactory.Rect(view, "Map").Place(UIFactory.TopCenter, Vector2.zero, new Vector2(s, s));
             mapArea.gameObject.AddComponent<RectMask2D>();
             var raw = mapArea.gameObject.AddComponent<RawImage>();
-            raw.raycastTarget = false;
+            raw.raycastTarget = true; // click to open the city map
             raw.texture = mapTexture;
+            var open = mapArea.gameObject.AddComponent<Button>();
+            open.transition = Selectable.Transition.None;
+            open.navigation = new Navigation { mode = Navigation.Mode.None };
+            open.onClick.AddListener(() => GameFlow.Instance?.OpenMap());
 
             // GPS route, under all markers.
             routeLayer = UIFactory.Rect(mapArea, "Route").Place(UIFactory.Center, Vector2.zero, Vector2.zero);
@@ -151,6 +156,7 @@ namespace TiffinRush.UI
 
             targetDotImage = Marker(mapArea, "Target", UIFactory.Circle, 24f, out targetDot);
             targetArrowImage = Marker(mapArea, "Target Arrow", UIFactory.Arrow, 30f, out targetArrow);
+            Marker(mapArea, "Order Dot", UIFactory.Circle, 16f, out orderDot);
             Marker(mapArea, "Fuel Arrow", UIFactory.Arrow, 24f, out fuelArrow).color = fuelColor;
             Marker(mapArea, "Player", UIFactory.Arrow, 26f, out player).color = playerColor;
 
@@ -168,6 +174,11 @@ namespace TiffinRush.UI
             turnBack.rectTransform.Place(UIFactory.TopCenter, new Vector2(0f, -s - 48f), new Vector2(s + 8f, 40f));
             turnText = UIFactory.Text(turnBack.transform, "Text", "", 22f, Color.white, TextAlignmentOptions.Center, true);
             turnText.rectTransform.Stretch(10f, 0f, 10f, 0f);
+
+            var hint = UIFactory.Panel(mapArea, "Map Hint", new Color(0f, 0f, 0f, 0.6f), UIFactory.RoundedSmall);
+            hint.rectTransform.Place(UIFactory.BottomLeft, new Vector2(6f, 6f), new Vector2(96f, 26f));
+            var hintText = UIFactory.Text(hint.transform, "Text", UIFormat.Colored("M", UIPalette.Yellow) + "  Map", 16f, Color.white, TextAlignmentOptions.Center, true);
+            hintText.rectTransform.Stretch();
 
             if (mapTexture) raw.texture = mapTexture;
         }
@@ -253,17 +264,34 @@ namespace TiffinRush.UI
             }
             fuelArrow.gameObject.SetActive(fuelArrowOn);
 
-            // Current target
+            // Where the GPS is heading: a waypoint from the city map, or the order.
             var manager = DeliveryManager.Instance;
+            var gps = GpsNavigator.Instance;
             DeliveryPoint target = manager ? manager.CurrentTargetPoint : null;
+            bool waypoint = gps && gps.HasWaypoint;
+            bool hasNav = waypoint || target;
+            Vector3 navPos = waypoint ? gps.WaypointPosition : target ? target.transform.position : p;
+            Color orderColor = target && target.kind == DeliveryPointKind.Restaurant ? restaurantColor : customerColor;
+
             targetDot.gameObject.SetActive(false);
             targetArrow.gameObject.SetActive(false);
-            labelBack.gameObject.SetActive(target);
-            UpdateRoute(p, target);
-            if (!target) return;
+            labelBack.gameObject.SetActive(hasNav);
+            UpdateRoute(p, hasNav, navPos);
 
-            Color c = target.kind == DeliveryPointKind.Restaurant ? restaurantColor : customerColor;
-            Vector2 pos = ToMap(target.transform.position, p);
+            // While a waypoint leads, the order still shows as a small dot when on screen.
+            bool orderOn = false;
+            if (waypoint && target)
+            {
+                Vector2 op = ToMap(target.transform.position, p);
+                orderOn = Mathf.Abs(op.x) <= edge && Mathf.Abs(op.y) <= edge;
+                orderDot.anchoredPosition = op;
+                orderDot.GetComponent<Image>().color = orderColor;
+            }
+            orderDot.gameObject.SetActive(orderOn);
+            if (!hasNav) return;
+
+            Color c = waypoint ? waypointColor : orderColor;
+            Vector2 pos = ToMap(navPos, p);
             if (Mathf.Abs(pos.x) <= edge && Mathf.Abs(pos.y) <= edge)
             {
                 float pulse = 24f + Mathf.Sin(Time.unscaledTime * 6f) * 3f;
@@ -279,15 +307,23 @@ namespace TiffinRush.UI
                 targetArrowImage.color = c;
             }
 
-            string what = target.kind == DeliveryPointKind.Restaurant ? "Pick up" : "Deliver";
-            label.text = $"{what}  {UIFormat.Distance(GpsNavigator.DistanceOr(manager.DistanceToTarget))}";
+            if (waypoint)
+            {
+                float d = gps.RouteDistance >= 0f ? gps.RouteDistance : Vector3.Distance(p, navPos);
+                label.text = $"To {gps.WaypointName}  {UIFormat.Distance(d)}";
+            }
+            else
+            {
+                string what = target.kind == DeliveryPointKind.Restaurant ? "Pick up" : "Deliver";
+                label.text = $"{what}  {UIFormat.Distance(GpsNavigator.DistanceOr(manager.DistanceToTarget))}";
+            }
             label.color = c;
         }
 
-        void UpdateRoute(Vector3 p, DeliveryPoint target)
+        void UpdateRoute(Vector3 p, bool hasTarget, Vector3 end)
         {
             var gps = GpsNavigator.Instance;
-            bool show = target && gps && gps.HasRoute;
+            bool show = hasTarget && gps && gps.HasRoute;
             int used = 0;
             if (show)
             {
@@ -296,7 +332,7 @@ namespace TiffinRush.UI
                 Vector2 prev = Vector2.zero;
                 for (int i = 0; i <= route.Count && used < MaxRouteSegments; i++)
                 {
-                    Vector2 next = i < route.Count ? ToMap(route[i], p) : ToMap(target.transform.position, p);
+                    Vector2 next = i < route.Count ? ToMap(route[i], p) : ToMap(end, p);
                     Vector2 d = next - prev;
                     float len = d.magnitude;
                     if (len > 0.5f)

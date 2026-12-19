@@ -74,6 +74,10 @@ namespace TiffinRush.Core
         public static bool HelpPressed =>
             (Kb != null && Kb.f1Key.wasPressedThisFrame) || (Pad != null && Pad.dpad.down.wasPressedThisFrame);
 
+        /// <summary>City map: M, or d-pad up on a gamepad.</summary>
+        public static bool MapPressed =>
+            (Kb != null && Kb.mKey.wasPressedThisFrame) || (Pad != null && Pad.dpad.up.wasPressedThisFrame);
+
         public static bool PhonePressed =>
             (Kb != null && Kb.tabKey.wasPressedThisFrame) || (Pad != null && Pad.selectButton.wasPressedThisFrame);
 
