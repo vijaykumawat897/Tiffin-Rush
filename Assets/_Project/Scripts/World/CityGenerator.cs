@@ -103,32 +103,75 @@ namespace TiffinRush.World
                 return Layout.NodeRadius[node] + DividerGap;
             }
 
-            foreach (var e in file.edges)
+            // Junctions: cornered outlines for asphalt and footpath, and where each road's strip starts.
+            var roadTrim = new float[file.edges.Length, 2];
+            var footTrim = new float[file.edges.Length, 2];
+            BuildJunctions(road, roadTrim, 0f, AsphaltY);
+            BuildJunctions(foot, footTrim, CityLayout.FootpathWidth, FootpathY);
+
+            for (int i = 0; i < file.edges.Length; i++)
             {
+                var e = file.edges[i];
                 Vector2 a = Layout.Nodes[e.a], b = Layout.Nodes[e.b];
                 float half = e.width * 0.5f;
-                foot.Strip(a, b, half + CityLayout.FootpathWidth, FootpathY);
-                road.Strip(a, b, half, AsphaltY);
+                TrimmedStrip(foot, a, b, footTrim[i, 0], footTrim[i, 1], half + CityLayout.FootpathWidth, FootpathY);
+                TrimmedStrip(road, a, b, roadTrim[i, 0], roadTrim[i, 1], half, AsphaltY);
                 if (e.width >= Routing.RoadNetwork.DividedWidth)
                     Divider(kerb, top, dividerColliders, a, b, DividerStop(e.a), DividerStop(e.b));
                 else if (e.width >= 9f)
-                    Dashes(paint, a, b, Layout.NodeRadius[e.a] + 2f, Layout.NodeRadius[e.b] + 2f);
+                    Dashes(paint, a, b, roadTrim[i, 0] + 2f, roadTrim[i, 1] + 2f);
             }
             // Fill the joint where a divider bends.
             for (int i = 0; i < Layout.Nodes.Length; i++)
                 if (rules != null && rules.DividerThrough(i))
                     DividerPost(kerb, top, dividerColliders, Layout.Nodes[i]);
-            for (int i = 0; i < Layout.Nodes.Length; i++)
-            {
-                if (Layout.NodeRadius[i] <= 0f) continue;
-                foot.Disc(Layout.Nodes[i], Layout.NodeRadius[i] + CityLayout.FootpathWidth, FootpathY);
-                road.Disc(Layout.Nodes[i], Layout.NodeRadius[i], AsphaltY);
-            }
             AddMesh("Footpaths", foot.ToMesh("Footpaths"), footpath);
             AddMesh("Roads", road.ToMesh("Roads"), asphalt);
             AddMesh("Road Markings", paint.ToMesh("Road Markings"), roadPaint);
             AddMesh("Dividers", kerb.ToMesh("Dividers"), dividerKerb ? dividerKerb : footpath);
             AddMesh("Divider Planting", top.ToMesh("Divider Planting"), dividerTop ? dividerTop : footpath);
+        }
+
+        /// <summary>
+        /// Fills every junction with its cornered outline (see JunctionShape) and records, per edge
+        /// end, how far from the node that road's strip starts. 'extra' widens every road (footpaths).
+        /// </summary>
+        void BuildJunctions(MeshBuilder mb, float[,] trims, float extra, float y)
+        {
+            var file = Layout.File;
+            var at = new List<(int edge, int end)>[Layout.Nodes.Length];
+            for (int i = 0; i < file.edges.Length; i++)
+            {
+                (at[file.edges[i].a] ??= new List<(int, int)>()).Add((i, 0));
+                (at[file.edges[i].b] ??= new List<(int, int)>()).Add((i, 1));
+            }
+            var arms = new List<JunctionShape.Arm>();
+            var ring = new List<Vector2>();
+            for (int n = 0; n < at.Length; n++)
+            {
+                if (at[n] == null || at[n].Count < 2) continue;
+                arms.Clear();
+                Vector2 c = Layout.Nodes[n];
+                foreach (var (edge, end) in at[n])
+                {
+                    var e = file.edges[edge];
+                    Vector2 other = Layout.Nodes[end == 0 ? e.b : e.a];
+                    float len = Vector2.Distance(c, other);
+                    arms.Add(new JunctionShape.Arm { dir = (other - c) / Mathf.Max(len, 0.01f), half = e.width * 0.5f + extra, length = len });
+                }
+                var trim = new float[arms.Count];
+                JunctionShape.Build(c, arms, ring, trim);
+                for (int k = 0; k < arms.Count; k++) trims[at[n][k].edge, at[n][k].end] = trim[k];
+                mb.Fan(c, ring, y);
+            }
+        }
+
+        static void TrimmedStrip(MeshBuilder mb, Vector2 a, Vector2 b, float trimA, float trimB, float half, float y)
+        {
+            float len = Vector2.Distance(a, b);
+            if (len - trimA - trimB < 0.05f) return;
+            Vector2 dir = (b - a) / len;
+            mb.Strip(a + dir * trimA, b - dir * trimB, half, y);
         }
 
         static void Divider(MeshBuilder kerb, MeshBuilder top, Transform colliders, Vector2 a, Vector2 b, float skipStart, float skipEnd)
@@ -294,6 +337,27 @@ namespace TiffinRush.World
                     tris.Add(start);
                     tris.Add(start + 1 + k);
                     tris.Add(start + 1 + (k + 1) % sides);
+                }
+            }
+
+            /// <summary>A flat polygon fanned from 'c' (ring counter-clockwise seen from above), facing up.</summary>
+            public void Fan(Vector2 c, List<Vector2> ring, float y)
+            {
+                if (ring.Count < 3) return;
+                int start = verts.Count;
+                verts.Add(new Vector3(c.x, y, c.y));
+                normals.Add(Vector3.up);
+                foreach (var p in ring)
+                {
+                    verts.Add(new Vector3(p.x, y, p.y));
+                    normals.Add(Vector3.up);
+                }
+                for (int k = 0; k < ring.Count; k++)
+                {
+                    // Reversed (clockwise) so the faces point up, as in Disc.
+                    tris.Add(start);
+                    tris.Add(start + 1 + (k + 1) % ring.Count);
+                    tris.Add(start + 1 + k);
                 }
             }
 

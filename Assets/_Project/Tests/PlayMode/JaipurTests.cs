@@ -157,7 +157,8 @@ namespace TiffinRush.Tests
             foreach (var n in roads.nodes) nodes2.Add(new Vector2(n.x, n.z));
             float size = generator.Layout.Size;
             var used = new bool[nodes2.Count];
-            foreach (var e in roads.edges) { used[e.x] = true; used[e.y] = true; }
+            var ends = new int[nodes2.Count];
+            foreach (var e in roads.edges) { used[e.x] = true; used[e.y] = true; ends[e.x]++; ends[e.y]++; }
             float Cross(Vector2 o, Vector2 p, Vector2 q) => (p.x - o.x) * (q.y - o.y) - (p.y - o.y) * (q.x - o.x);
             for (int i = 0; i < roads.edges.Count; i++)
             {
@@ -184,6 +185,11 @@ namespace TiffinRush.Tests
                     if (t <= 0.02f || t >= 0.98f) continue;
                     float off = Vector2.Distance(a + ab * t, nodes2[n]);
                     Assert.GreaterOrEqual(off, roads.widths[i] * 0.5f + 1f, $"The road ending at {nodes2[n]} joins the road beside it");
+                    // A lane that dead-ends just short of a road should join it instead.
+                    var q = nodes2[n];
+                    bool byWall = Mathf.Min(Mathf.Min(q.x, q.y), Mathf.Min(size - q.x, size - q.y)) < 13f; // runs to the wall
+                    if (ends[n] == 1 && !byWall)
+                        Assert.GreaterOrEqual(off, roads.widths[i] * 0.5f + 6f, $"The lane ending at {nodes2[n]} stops just short of a road");
                 }
             }
             var degree = new int[roads.nodes.Count];

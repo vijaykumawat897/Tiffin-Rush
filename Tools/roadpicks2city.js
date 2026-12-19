@@ -15,7 +15,7 @@ const picks = JSON.parse(fs.readFileSync(picksPath, 'utf8'));
 if (picks.edges.length !== city.edges.length) throw new Error('picks do not match this city file');
 
 const MERGE = 4;        // points closer than this are one node
-const SNAP = 10;        // a loose end this close to another road is joined to it
+const SNAP = 8;         // a loose end this close to another road's edge is joined to it
 const ON_ROAD = 1;      // a node within a road's asphalt plus this splits the road there
 const WALL_GAP = 2;     // road edge + footpath stay this far inside the boundary wall
 const MIN_EDGE = 8;     // shorter edges are collapsed into a junction
@@ -90,7 +90,7 @@ let snapped = 0;
     edges.forEach(e => {
       if (e === own || e.a === n || e.b === n) return;
       const r = project(p, P(e.a), P(e.b));
-      if (r.d >= SNAP) return;
+      if (r.d >= e.w / 2 + SNAP) return;
       // Only join roads ahead of the loose end (or right beside it), not ones behind it.
       const ahead = ((r.q[0] - p[0]) * dir[0] + (r.q[1] - p[1]) * dir[1]) / dl;
       if (ahead < -2) return;
@@ -227,6 +227,15 @@ edges.forEach((e, i) => {
     if (r.d < e.w / 2 + ON_ROAD && r.t > 0.02 && r.t < 0.98) problems.push('road end not joined near ' + p.map(v => v.toFixed(0)));
   });
 });
+// Lanes that stop just short of a road (they should join it).
+{
+  const deg = degrees();
+  nodes.forEach((p, n) => {
+    if (deg[n] !== 1 || Math.min(p[0], p[1], city.size - p[0], city.size - p[1]) < 7.5 + 1.5 + WALL_GAP + 1) return;
+    if (edges.some(e => e.a !== n && e.b !== n && project(p, P(e.a), P(e.b)).d < e.w / 2 + SNAP))
+      problems.push('lane stops short of a road at ' + p.map(v => v.toFixed(0)));
+  });
+}
 // Roads leaving one junction at a very sharp angle run into each other.
 {
   const at = new Map(); edges.forEach(e => [e.a, e.b].forEach(n => (at.get(n) || at.set(n, []).get(n)).push(e)));
