@@ -22,6 +22,10 @@ namespace TiffinRush.Vehicle
         [Tooltip("Slow-down when no pedal is pressed, m/s².")]
         public float rollingDrag = 0.8f;
 
+        [Header("No engine power (out of fuel: rider pushes)")]
+        public float pushMaxSpeedKmh = 6f;
+        public float pushAcceleration = 1.5f;
+
         [Header("Steering")]
         [Tooltip("Turn rate at low speed, degrees per second.")]
         public float maxTurnRate = 95f;
@@ -59,6 +63,8 @@ namespace TiffinRush.Vehicle
         public bool IsGrounded { get; private set; }
         public float ThrottleInput { get; private set; }
         public bool InputEnabled { get; set; } = true;
+        /// <summary>False when out of fuel: the scooter can only be pushed slowly.</summary>
+        public bool HasPower { get; set; } = true;
 
         Rigidbody rb;
         float forwardSpeed;
@@ -104,7 +110,8 @@ namespace TiffinRush.Vehicle
             Vector3 fwd = transform.forward;
             Vector3 right = transform.right;
             forwardSpeed = Vector3.Dot(v, fwd);
-            float maxSpeed = maxSpeedKmh / 3.6f;
+            float maxSpeed = (HasPower ? maxSpeedKmh : pushMaxSpeedKmh) / 3.6f;
+            float driveAcceleration = HasPower ? acceleration : pushAcceleration;
 
             if (!IsGrounded)
             {
@@ -117,7 +124,9 @@ namespace TiffinRush.Vehicle
             if (throttle > 0.01f)
             {
                 if (forwardSpeed > -0.5f)
-                    accel += acceleration * throttle * Mathf.Clamp01(1f - forwardSpeed / maxSpeed);
+                    accel += driveAcceleration * throttle * (forwardSpeed < maxSpeed
+                        ? Mathf.Clamp01(1f - forwardSpeed / maxSpeed)
+                        : -Mathf.Min(1f, (forwardSpeed - maxSpeed) * 0.5f)); // ran out of fuel at speed: slow down
                 else
                     accel += brakeDeceleration * throttle; // braking out of reverse
             }

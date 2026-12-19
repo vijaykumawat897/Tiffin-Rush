@@ -6,6 +6,7 @@ using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
 using TiffinRush.CameraSystem;
+using TiffinRush.Core;
 using TiffinRush.Delivery;
 using TiffinRush.UI;
 using TiffinRush.Vehicle;
@@ -112,6 +113,8 @@ namespace TiffinRush.EditorTools
             BuildCamera(scooter.transform);
 
             var systems = new GameObject("Game Systems");
+            systems.AddComponent<RiderProfile>();
+            systems.AddComponent<ShiftManager>();
             systems.AddComponent<DeliveryManager>();
             systems.AddComponent<PrototypeHUD>();
             systems.AddComponent<Minimap>();
@@ -344,6 +347,8 @@ namespace TiffinRush.EditorTools
                 used.Add(pos);
             }
 
+            BuildFuelStations(used);
+
             int placed = 0, guard = 0;
             while (placed < CustomerAddresses.Length && guard++ < 500)
             {
@@ -355,6 +360,73 @@ namespace TiffinRush.EditorTools
                 placed++;
             }
             return used;
+        }
+
+        static void BuildFuelStations(List<Vector3> used)
+        {
+            var parent = new GameObject("Fuel Stations").transform;
+            var canopyMat = Mat("Fuel Canopy", new Color(0.95f, 0.95f, 0.95f));
+            var bandMat = Mat("Fuel Blue", new Color(0.15f, 0.4f, 0.85f));
+            var pumpMat = Mat("Fuel Pump", new Color(0.85f, 0.15f, 0.15f));
+            var pole = Mat("Sign Pole", new Color(0.2f, 0.2f, 0.2f));
+            var ringMat = Mat("Fuel Ring", new Color(0.3f, 0.6f, 1f), unlit: true);
+
+            // Spread around the outer ring road and the middle of town.
+            (int i, int j, int side, string name)[] sites =
+            {
+                (0, 3, 2, "Sunrise Fuels West"),
+                (5, 2, 3, "Sunrise Fuels East"),
+                (2, 5, 1, "City Petrol North")
+            };
+            foreach (var site in sites)
+            {
+                float along = 0f;
+                Vector3 pos = EdgePoint(site.i, site.j, site.side, along, 2.5f);
+                while (used.Exists(u => Vector3.Distance(u, pos) < 15f) && along < 15f)
+                {
+                    along += 5f;
+                    pos = EdgePoint(site.i, site.j, site.side, along, 2.5f);
+                }
+                used.Add(pos);
+
+                var go = new GameObject($"Fuel Station - {site.name}");
+                go.transform.SetParent(parent, false);
+                go.transform.SetPositionAndRotation(pos, Quaternion.LookRotation(-SideNormal(site.side)));
+                var t = go.transform;
+
+                var trigger = go.AddComponent<BoxCollider>();
+                trigger.isTrigger = true;
+                trigger.size = new Vector3(8f, 3f, 5f);
+                trigger.center = new Vector3(0f, 1.5f, 0f);
+                var station = go.AddComponent<FuelStation>();
+                station.displayName = site.name;
+
+                // Canopy over the lane, held up by pillars on the footpath (forward = towards the block).
+                Box("Canopy", t, new Vector3(0f, 4.6f, 0.8f), new Vector3(9f, 0.4f, 7f), canopyMat, collider: false);
+                Box("Canopy Band", t, new Vector3(0f, 4.6f, -2.72f), new Vector3(9.05f, 0.42f, 0.1f), bandMat, collider: false);
+                Box("Pillar L", t, new Vector3(-4f, 2.3f, 3.8f), new Vector3(0.35f, 4.6f, 0.35f), canopyMat);
+                Box("Pillar R", t, new Vector3(4f, 2.3f, 3.8f), new Vector3(0.35f, 4.6f, 0.35f), canopyMat);
+                Box("Pump L", t, new Vector3(-1.6f, CurbHeight + 0.8f, 3.3f), new Vector3(0.8f, 1.6f, 0.6f), pumpMat);
+                Box("Pump R", t, new Vector3(1.6f, CurbHeight + 0.8f, 3.3f), new Vector3(0.8f, 1.6f, 0.6f), pumpMat);
+                var ring = Prim(PrimitiveType.Cylinder, "Ring", t, new Vector3(0f, 0.02f, 0f), new Vector3(4.5f, 0.01f, 4.5f), ringMat);
+                Object.DestroyImmediate(ring.GetComponent<Collider>());
+
+                Box("Sign Pole", t, new Vector3(5.6f, 3f, 3.6f), new Vector3(0.2f, 6f, 0.2f), pole);
+                Box("Sign Board", t, new Vector3(5.6f, 6.4f, 3.6f), new Vector3(2.4f, 1.2f, 0.2f), bandMat, collider: false);
+                var textGo = new GameObject("Sign Text");
+                textGo.transform.SetParent(t, false);
+                textGo.transform.localPosition = new Vector3(5.6f, 6.4f, 3.48f);
+                var text = textGo.AddComponent<TextMesh>();
+                text.text = "FUEL";
+                text.anchor = TextAnchor.MiddleCenter;
+                text.fontSize = 64;
+                text.characterSize = 0.09f;
+                text.fontStyle = FontStyle.Bold;
+                text.color = Color.white;
+                var font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+                text.font = font;
+                textGo.GetComponent<MeshRenderer>().sharedMaterial = font.material;
+            }
         }
 
         static DeliveryPoint MakePoint(Transform parent, DeliveryPointKind kind, string name, Vector3 pos, int side, Material beaconMat)
@@ -503,6 +575,7 @@ namespace TiffinRush.EditorTools
             controller.frontWheel = front;
             controller.rearWheel = rear;
             root.AddComponent<ScooterAudio>();
+            root.AddComponent<ScooterFuel>();
 
             PrefabUtility.SaveAsPrefabAssetAndConnect(root, $"{PrefabDir}/Scooter.prefab", InteractionMode.AutomatedAction);
             return root;

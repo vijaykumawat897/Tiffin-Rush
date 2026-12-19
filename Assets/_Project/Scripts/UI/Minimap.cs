@@ -27,6 +27,7 @@ namespace TiffinRush.UI
         public Color restaurantColor = new Color(1f, 0.55f, 0.1f);
         public Color customerColor = new Color(0.25f, 0.95f, 0.45f);
         public Color playerColor = Color.white;
+        public Color fuelColor = new Color(0.3f, 0.6f, 1f);
         public Color frameColor = new Color(0f, 0f, 0f, 0.75f);
 
         ScooterController scooter;
@@ -36,6 +37,8 @@ namespace TiffinRush.UI
         Texture2D arrowTexture;
         GUIStyle labelStyle;
         GUIStyle northStyle;
+        GUIStyle pumpStyle;
+        ScooterFuel fuel;
         float range;
 
         public Camera MapCamera => mapCamera;
@@ -120,6 +123,40 @@ namespace TiffinRush.UI
             Vector2 northPos = ClampToEdge(new Vector2(north.x, -north.z) * 1000f, half - 14f);
             GUI.Label(new Rect(center.x + northPos.x - 12, center.y + northPos.y - 12, 24, 24), "N", northStyle);
 
+            // Fuel pumps: blue squares on the map; when fuel is low, an edge arrow to the nearest one.
+            if (!fuel) fuel = scooter.GetComponent<ScooterFuel>();
+            FuelStation nearest = null;
+            float nearestDist = float.MaxValue;
+            foreach (var station in FuelStation.All)
+            {
+                Vector3 sl = scooter.transform.InverseTransformDirection(station.transform.position - scooter.transform.position);
+                Vector2 sp = new Vector2(sl.x, -sl.z) / range * half;
+                if (Mathf.Abs(sp.x) <= half - 10f && Mathf.Abs(sp.y) <= half - 10f)
+                {
+                    GUI.color = fuelColor;
+                    GUI.DrawTexture(new Rect(center.x + sp.x - 9, center.y + sp.y - 9, 18, 18), Texture2D.whiteTexture);
+                    GUI.color = Color.white;
+                    GUI.Label(new Rect(center.x + sp.x - 9, center.y + sp.y - 10, 18, 20), "F", pumpStyle);
+                }
+                float d = sl.magnitude;
+                if (d < nearestDist) { nearestDist = d; nearest = station; }
+            }
+            if (fuel && fuel.IsLow && nearest)
+            {
+                Vector3 nl = scooter.transform.InverseTransformDirection(nearest.transform.position - scooter.transform.position);
+                Vector2 np = new Vector2(nl.x, -nl.z) / range * half;
+                if (Mathf.Abs(np.x) > half - 10f || Mathf.Abs(np.y) > half - 10f)
+                {
+                    Vector2 edgePos = ClampToEdge(np, half - 14f);
+                    Vector2 at = center + edgePos;
+                    GUI.color = fuelColor;
+                    GUIUtility.RotateAroundPivot(Mathf.Atan2(edgePos.x, -edgePos.y) * Mathf.Rad2Deg, at * scale);
+                    GUI.DrawTexture(new Rect(at.x - 12, at.y - 12, 24, 24), arrowTexture);
+                    GUI.matrix = baseMatrix;
+                    GUI.color = Color.white;
+                }
+            }
+
             // Current target
             var manager = DeliveryManager.Instance;
             DeliveryPoint target = manager ? manager.CurrentTargetPoint : null;
@@ -175,6 +212,8 @@ namespace TiffinRush.UI
             };
             northStyle = new GUIStyle(labelStyle) { fontSize = 18 };
             northStyle.normal.textColor = Color.white;
+            pumpStyle = new GUIStyle(labelStyle) { fontSize = 14 };
+            pumpStyle.normal.textColor = Color.white;
         }
 
         static Texture2D MakeCircle(int size)

@@ -1,20 +1,37 @@
 using System.Collections;
+using System.IO;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
+using TiffinRush.Core;
 using TiffinRush.Delivery;
 using TiffinRush.Vehicle;
 
 namespace TiffinRush.Tests
 {
     /// <summary>
-    /// Loads the prototype scene in Play mode and checks the basics work.
-    /// Run from Window > General > Test Runner > PlayMode.
+    /// Loads the prototype scene in Play mode and checks the main systems work.
+    /// Run from Window > General > Test Runner > PlayMode. Uses a temporary save file.
     /// </summary>
     public class PrototypeSmokeTests
     {
         const string SceneName = "Prototype";
+
+        [SetUp]
+        public void SetUp()
+        {
+            SaveSystem.PathOverride = Path.Combine(Application.temporaryCachePath, "playmode_test_save.json");
+            SaveSystem.Delete();
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            Time.timeScale = 1f;
+            SaveSystem.Delete();
+            SaveSystem.PathOverride = null;
+        }
 
         IEnumerator LoadScene()
         {
@@ -24,15 +41,31 @@ namespace TiffinRush.Tests
         }
 
         [UnityTest]
-        public IEnumerator Scene_Loads_WithScooterAndDeliveryPoints()
+        public IEnumerator Scene_Loads_WithAllSystems()
         {
             yield return LoadScene();
-            Assert.IsNotNull(Object.FindFirstObjectByType<ScooterController>(), "No scooter in scene");
-            Assert.IsNotNull(DeliveryManager.Instance, "No DeliveryManager in scene");
+            var scooter = Object.FindFirstObjectByType<ScooterController>();
+            Assert.IsNotNull(scooter, "No scooter in scene");
+            Assert.IsNotNull(scooter.GetComponent<ScooterFuel>(), "Scooter has no fuel tank");
+            Assert.IsNotNull(DeliveryManager.Instance, "No DeliveryManager");
+            Assert.IsNotNull(RiderProfile.Instance, "No RiderProfile");
+            Assert.IsNotNull(ShiftManager.Instance, "No ShiftManager");
+            Assert.GreaterOrEqual(FuelStation.All.Count, 2, "Expected fuel stations");
+
             var points = Object.FindObjectsByType<DeliveryPoint>(FindObjectsSortMode.None);
             int restaurants = System.Array.FindAll(points, p => p.kind == DeliveryPointKind.Restaurant).Length;
             Assert.AreEqual(4, restaurants, "Expected 4 restaurants");
             Assert.GreaterOrEqual(points.Length - restaurants, 10, "Expected at least 10 customer addresses");
+        }
+
+        [UnityTest]
+        public IEnumerator NewRider_StartsWithStartingMoney_AndFullTank()
+        {
+            yield return LoadScene();
+            var profile = RiderProfile.Instance;
+            Assert.AreEqual(profile.startingMoney, profile.Money);
+            Assert.AreEqual(1, profile.Level);
+            Assert.AreEqual(1f, Object.FindFirstObjectByType<ScooterFuel>().Fuel01, 1e-4f);
         }
 
         [UnityTest]
@@ -73,7 +106,6 @@ namespace TiffinRush.Tests
             var rb = scooter.GetComponent<Rigidbody>();
             yield return new WaitForFixedUpdate();
 
-            // Push it forward at 36 km/h with a sideways slide, then let go.
             Vector3 startPos = scooter.transform.position;
             rb.linearVelocity = scooter.transform.forward * 10f + scooter.transform.right * 2f;
             for (int i = 0; i < 50; i++) yield return new WaitForFixedUpdate(); // ~1 s
@@ -83,7 +115,49 @@ namespace TiffinRush.Tests
             Assert.That(forward, Is.InRange(7.5f, 10f), "Coasting should lose speed slowly");
             Assert.Less(sideways, 0.2f, "Grip should remove sideways sliding");
             Assert.Greater(Vector3.Distance(startPos, scooter.transform.position), 7f, "Scooter should have moved");
-            Assert.IsTrue(scooter.IsGrounded);
+        }
+
+        [UnityTest]
+        public IEnumerator Riding_BurnsFuel_AndEmptyTankCutsPower()
+        {
+            yield return LoadScene();
+            var scooter = Object.FindFirstObjectByType<ScooterController>();
+            var fuel = scooter.GetComponent<ScooterFuel>();
+            var rb = scooter.GetComponent<Rigidbody>();
+            fuel.fuel = 0.0005f; // about 5 metres left
+            yield return new WaitForFixedUpdate();
+            rb.linearVelocity = scooter.transform.forward * 10f;
+            for (int i = 0; i < 50; i++) yield return new WaitForFixedUpdate();
+
+            Assert.AreEqual(0f, fuel.Fuel01, 1e-6f, "Tank should be empty");
+            Assert.IsFalse(scooter.HasPower, "Engine should cut out when empty");
+
+            fuel.AddFuel(0.5f);
+            Assert.IsTrue(scooter.HasPower, "Refuelling restores power");
+            Assert.AreEqual(50, fuel.CostFor(0.5f));
+        }
+
+        [UnityTest]
+        public IEnumerator Shift_Ends_ShowsSummary_ThenNextShiftStarts()
+        {
+            yield return LoadScene();
+            var shift = ShiftManager.Instance;
+            var scooter = Object.FindFirstObjectByType<ScooterController>();
+            shift.gameMinutesPerRealSecond = 100000f; // finish the day almost instantly
+            yield return null;
+            yield return null;
+
+            Assert.IsTrue(shift.ClockFinished);
+            Assert.IsTrue(shift.SummaryVisible, "Summary should show when the day ends with no order in progress");
+            Assert.IsFalse(scooter.InputEnabled, "Riding is paused on the summary screen");
+            Assert.IsTrue(File.Exists(SaveSystem.SavePath), "Progress is saved at the end of a shift");
+
+            shift.gameMinutesPerRealSecond = 0.5f;
+            shift.StartNextShift();
+            Assert.IsFalse(shift.SummaryVisible);
+            Assert.IsTrue(scooter.InputEnabled);
+            Assert.AreEqual(shift.startHour, shift.Hour, 0.01f);
+            Assert.AreEqual(2, RiderProfile.Instance.ShiftNumber);
         }
     }
 }

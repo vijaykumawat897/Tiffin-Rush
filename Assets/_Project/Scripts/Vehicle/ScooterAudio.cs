@@ -44,7 +44,8 @@ namespace TiffinRush.Vehicle
             float t = Mathf.Clamp01(scooter.SpeedKmh / scooter.maxSpeedKmh);
             float targetPitch = idlePitch + (maxPitch - idlePitch) * t + scooter.ThrottleInput * 0.15f;
             engine.pitch = Mathf.Lerp(engine.pitch, targetPitch, Time.deltaTime * 5f);
-            engine.volume = engineVolume * (0.6f + 0.4f * Mathf.Max(t, scooter.ThrottleInput));
+            float targetVolume = scooter.HasPower ? engineVolume * (0.6f + 0.4f * Mathf.Max(t, scooter.ThrottleInput)) : 0f;
+            engine.volume = Mathf.MoveTowards(engine.volume, targetVolume, Time.deltaTime);
 
             if (scooter.InputEnabled && GameInput.HornPressed) horn.Play();
         }

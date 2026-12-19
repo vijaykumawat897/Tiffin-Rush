@@ -7,7 +7,8 @@ namespace TiffinRush.Delivery
 {
     /// <summary>
     /// Runs the core loop: offer an order, ride to the restaurant, pick up,
-    /// ride to the customer, deliver, get paid. Prototype version: one order at a time.
+    /// ride to the customer, deliver, get paid. One order at a time.
+    /// Food cools from pickup and gets damaged in crashes.
     /// </summary>
     public class DeliveryManager : MonoBehaviour
     {
@@ -28,10 +29,11 @@ namespace TiffinRush.Delivery
             public float routeMeters;
             public float timeLimit;
             public int pay;
+            public bool rush;
         }
 
         [Header("Order offers")]
-        [Tooltip("Seconds between orders (min, max).")]
+        [Tooltip("Seconds between orders (min, max). Halved in rush hour.")]
         public Vector2 offerDelay = new Vector2(3f, 7f);
         [Tooltip("Seconds the player has to accept an offer.")]
         public float offerTimeout = 15f;
@@ -48,7 +50,10 @@ namespace TiffinRush.Delivery
         [Header("Pay (rupees)")]
         public int basePay = 20;
         public float payPerKm = 14f;
-        public int crashPenalty = 5;
+
+        [Header("Food")]
+        [Tooltip("Heat lost over one full time limit after pickup (0.5 = half). Insulated box upgrade lowers this.")]
+        public float heatLossPerTimeLimit = 0.5f;
 
         [Header("Interaction")]
         [Tooltip("Must be slower than this (km/h) to pick up or hand over food.")]
@@ -58,10 +63,13 @@ namespace TiffinRush.Delivery
         public Order CurrentOrder { get; private set; }
         public float TimeLeft { get; private set; }
         public float OfferTimeLeft { get; private set; }
-        public int Money { get; private set; }
-        public int Deliveries { get; private set; }
-        public int CrashesThisOrder { get; private set; }
-        public float AverageRating => ratingCount > 0 ? ratingSum / ratingCount : 0f;
+        /// <summary>1 = hot, 0 = cold. Only meaningful while carrying food.</summary>
+        public float FoodHeat { get; private set; } = 1f;
+        /// <summary>0 = perfect, 1 = ruined. Only meaningful while carrying food.</summary>
+        public float FoodDamage { get; private set; }
+        public bool HasOrder => CurrentState == State.GoingToRestaurant || CurrentState == State.GoingToCustomer;
+        public bool CarryingFood => CurrentState == State.GoingToCustomer;
+        public DeliveryResult? LastResult { get; private set; }
 
         public string Message { get; private set; }
         public bool HasMessage => Time.time < messageUntil;
@@ -94,14 +102,13 @@ namespace TiffinRush.Delivery
         }
 
         bool SlowEnough => scooter && scooter.SpeedKmh <= maxInteractSpeedKmh;
+        bool AcceptingOrders => !ShiftManager.Instance || ShiftManager.Instance.AcceptingOrders;
 
         ScooterController scooter;
         readonly List<DeliveryPoint> restaurants = new List<DeliveryPoint>();
         readonly List<DeliveryPoint> customers = new List<DeliveryPoint>();
         float nextOfferAt;
         float messageUntil;
-        float ratingSum;
-        int ratingCount;
 
         void Awake()
         {
@@ -140,12 +147,13 @@ namespace TiffinRush.Delivery
             switch (CurrentState)
             {
                 case State.WaitingForOrder:
-                    if (Time.time >= nextOfferAt) CreateOffer();
+                    if (AcceptingOrders && Time.time >= nextOfferAt) CreateOffer();
                     break;
 
                 case State.OrderOffered:
                     OfferTimeLeft -= dt;
-                    if (GameInput.InteractPressed) AcceptOffer();
+                    if (!AcceptingOrders) DropOffer("Shift is over. No more orders.");
+                    else if (GameInput.InteractPressed) AcceptOffer();
                     else if (GameInput.DeclinePressed) DropOffer("Order declined.");
                     else if (OfferTimeLeft <= 0f) DropOffer("Order missed. Another one will come.");
                     break;
@@ -157,6 +165,7 @@ namespace TiffinRush.Delivery
 
                 case State.GoingToCustomer:
                     TimeLeft -= dt;
+                    FoodHeat = Mathf.Max(0f, FoodHeat - heatLossPerTimeLimit / CurrentOrder.timeLimit * dt);
                     if (CanInteractAt(CurrentOrder.customer)) Complete();
                     break;
             }
@@ -169,7 +178,9 @@ namespace TiffinRush.Delivery
         {
             CurrentState = State.WaitingForOrder;
             CurrentOrder = null;
-            nextOfferAt = Time.time + Random.Range(offerDelay.x, offerDelay.y);
+            bool rush = ShiftManager.Instance && ShiftManager.Instance.IsRush;
+            float factor = rush ? ShiftManager.Instance.rushOfferDelayMultiplier : 1f;
+            nextOfferAt = Time.time + Random.Range(offerDelay.x, offerDelay.y) * factor;
         }
 
         void CreateOffer()
@@ -189,6 +200,9 @@ namespace TiffinRush.Delivery
             float straight = Vector3.Distance(scooter.transform.position, restaurant.transform.position)
                              + Vector3.Distance(restaurant.transform.position, customer.transform.position);
             float route = straight * routeFactor;
+            var shift = ShiftManager.Instance;
+            bool rush = shift && shift.IsRush;
+            float multiplier = shift ? shift.PayMultiplier : 1f;
 
             CurrentOrder = new Order
             {
@@ -196,7 +210,8 @@ namespace TiffinRush.Delivery
                 customer = customer,
                 routeMeters = route,
                 timeLimit = baseTime + route / averageSpeedMs,
-                pay = basePay + Mathf.RoundToInt(route / 1000f * payPerKm)
+                pay = Mathf.RoundToInt((basePay + route / 1000f * payPerKm) * multiplier),
+                rush = rush
             };
             OfferTimeLeft = offerTimeout;
             CurrentState = State.OrderOffered;
@@ -205,7 +220,6 @@ namespace TiffinRush.Delivery
         void AcceptOffer()
         {
             TimeLeft = CurrentOrder.timeLimit;
-            CrashesThisOrder = 0;
             CurrentOrder.restaurant.SetHighlighted(true);
             CurrentState = State.GoingToRestaurant;
             ShowMessage($"Order accepted. Ride to {CurrentOrder.restaurant.displayName}.", 3f);
@@ -221,9 +235,10 @@ namespace TiffinRush.Delivery
         {
             CurrentOrder.restaurant.SetHighlighted(false);
             CurrentOrder.customer.SetHighlighted(true);
-            CrashesThisOrder = 0;
+            FoodHeat = 1f;
+            FoodDamage = 0f;
             CurrentState = State.GoingToCustomer;
-            ShowMessage($"Food picked up. Deliver to {CurrentOrder.customer.displayName}.", 3f);
+            ShowMessage($"Food picked up, hot and fresh. Deliver to {CurrentOrder.customer.displayName}.", 3f);
         }
 
         void Complete()
@@ -231,33 +246,51 @@ namespace TiffinRush.Delivery
             var order = CurrentOrder;
             order.customer.SetHighlighted(false);
 
-            bool onTime = TimeLeft >= 0f;
-            int timeBonus = onTime ? Mathf.RoundToInt(order.pay * 0.3f * TimeLeft / order.timeLimit) : 0;
-            int latePenalty = onTime ? 0 : order.pay / 2;
-            int damagePenalty = Mathf.Min(CrashesThisOrder * crashPenalty, order.pay / 2);
-            int stars = Mathf.Clamp(5 - CrashesThisOrder - (onTime ? 0 : 2), 1, 5);
-            int tip = onTime && stars >= 4 ? Random.Range(5, 21) : 0;
-            int total = Mathf.Max(0, order.pay + timeBonus + tip - latePenalty - damagePenalty);
+            var r = DeliveryScoring.Score(order.pay, order.timeLimit, TimeLeft, FoodHeat, FoodDamage, Random.value);
+            LastResult = r;
 
-            Money += total;
-            Deliveries++;
-            ratingSum += stars;
-            ratingCount++;
+            var profile = RiderProfile.Instance;
+            if (profile)
+            {
+                profile.AddMoney(r.total);
+                profile.AddXp(r.xp);
+                profile.RecordDelivery(r.stars);
+            }
+            if (ShiftManager.Instance) ShiftManager.Instance.RecordDelivery(r);
 
-            string timing = onTime ? $"on time (+₹{timeBonus} bonus)" : $"late (-₹{latePenalty})";
-            string tipText = tip > 0 ? $", tip ₹{tip}" : "";
-            string damage = damagePenalty > 0 ? $", food damage -₹{damagePenalty}" : "";
-            ShowMessage($"Delivered {timing}{tipText}{damage}.  Earned ₹{total}.  Rating {stars}/5", 5f);
+            string timing = r.onTime ? $"on time (+₹{r.timeBonus})" : $"late (-₹{r.latePenalty})";
+            string tipText = r.tip > 0 ? $", tip ₹{r.tip}" : "";
+            string damage = r.damagePenalty > 0 ? $", damage -₹{r.damagePenalty}" : "";
+            ShowMessage($"Delivered {timing}{tipText}{damage}.  Earned ₹{r.total}  ·  {r.stars}/5 stars  ·  +{r.xp} XP", 5f);
 
+            if (profile) profile.Save();
             ScheduleNextOffer();
+        }
+
+        /// <summary>Cancels the current order without pay (used when a shift is ended early).</summary>
+        public void AbandonOrder()
+        {
+            if (CurrentOrder != null)
+            {
+                CurrentOrder.restaurant.SetHighlighted(false);
+                CurrentOrder.customer.SetHighlighted(false);
+            }
+            ScheduleNextOffer();
+        }
+
+        /// <summary>Starts offering orders again soon (new shift).</summary>
+        public void Restart()
+        {
+            AbandonOrder();
+            nextOfferAt = Time.time + 2f;
         }
 
         void OnCrash(float impact)
         {
             if (CurrentState == State.GoingToCustomer)
             {
-                CrashesThisOrder++;
-                ShowMessage("Crash! The food got bumped.", 2f);
+                FoodDamage = Mathf.Min(1f, FoodDamage + DeliveryScoring.CrashDamage(impact));
+                ShowMessage($"Crash! Food damaged ({FoodDamage * 100f:0}%).", 2f);
             }
             else
             {
@@ -265,7 +298,7 @@ namespace TiffinRush.Delivery
             }
         }
 
-        void ShowMessage(string text, float seconds)
+        public void ShowMessage(string text, float seconds)
         {
             Message = text;
             messageUntil = Time.time + seconds;
