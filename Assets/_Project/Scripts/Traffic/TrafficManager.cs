@@ -20,8 +20,8 @@ namespace TiffinRush.Traffic
         [Header("Lanes")]
         [Tooltip("Distance of each lane centre from the road centre line.")]
         public float laneOffset = 1.6f;
-        [Tooltip("Distance from a junction's centre to its stop lines.")]
-        public float junctionHalf = 6f;
+        [Tooltip("Distance from a junction's centre to where vehicle noses stop (road half-width plus a little).")]
+        public float junctionHalf = 5.5f;
         public float minSpawnDistanceFromPlayer = 45f;
 
         /// <summary>Tests set this to change how many vehicles spawn.</summary>
@@ -122,6 +122,9 @@ namespace TiffinRush.Traffic
         {
             if (junctionOwner.TryGetValue(junction, out var owner) && owner == car) junctionOwner.Remove(junction);
         }
+
+        public string OwnerOf(int junction) =>
+            junctionOwner.TryGetValue(junction, out var owner) && owner ? owner.name + "#" + owner.GetInstanceID() : "none";
 
         public bool IsClaimedBy(int junction, TrafficCar car) =>
             junctionOwner.TryGetValue(junction, out var owner) && owner == car;

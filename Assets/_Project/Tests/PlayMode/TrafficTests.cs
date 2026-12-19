@@ -89,6 +89,38 @@ namespace TiffinRush.Tests
             Assert.Greater(flowing, traffic.Cars.Count * 0.7f, "Traffic should not jam");
         }
 
+        /// <summary>Five minutes of traffic with no rider around: nobody may stay stuck for long.</summary>
+        [UnityTest]
+        public IEnumerator Traffic_NeverGridlocks_OverFiveMinutes()
+        {
+            yield return Load();
+            var scooterRb = Object.FindFirstObjectByType<ScooterController>().GetComponent<Rigidbody>();
+            scooterRb.isKinematic = true;
+            scooterRb.position = new Vector3(0f, -60f, 0f); // out of the way
+            var traffic = TrafficManager.Instance;
+
+            Time.timeScale = 10f;
+            float simulated = 0f, worst = 0f;
+            var report = new System.Text.StringBuilder();
+            while (simulated < 300f)
+            {
+                yield return new WaitForFixedUpdate();
+                simulated += Time.fixedDeltaTime;
+                foreach (var car in traffic.Cars)
+                    if (car.StoppedFor > 25f && car.StoppedFor > worst)
+                    {
+                        worst = car.StoppedFor;
+                        report.Clear();
+                        report.AppendLine($"Stuck at t={simulated:0}s:");
+                        foreach (var c in traffic.Cars)
+                            if (c.StoppedFor > 3f) report.AppendLine("  " + c.DebugState);
+                    }
+            }
+            Time.timeScale = 1f;
+            if (report.Length > 0) Debug.Log("[Traffic] " + report);
+            Assert.Less(worst, 25f, report.ToString());
+        }
+
         static int CountOverlaps(IReadOnlyList<TrafficCar> cars)
         {
             int count = 0;

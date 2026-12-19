@@ -49,6 +49,12 @@ namespace TiffinRush.Traffic
         public float Speed => speed;
         public bool WaitingAtJunction { get; private set; }
         public bool InJunction => phase == Phase.Turn;
+        /// <summary>Seconds this vehicle has been standing still (diagnostics and tests).</summary>
+        public float StoppedFor { get; private set; }
+        /// <summary>What made it stop last: a collider name, "junction" or "".</summary>
+        public string BlockedBy { get; private set; } = "";
+        public string DebugState => $"{name}#{GetInstanceID()} {phase} {from}->{to}->{next} s={s:0.0}/{pathLength:0.0} v={speed:0.0} stopped={StoppedFor:0}s claim={(manager && manager.IsClaimedBy(to, this))} blockedBy={BlockedBy}";
+
         /// <summary>Metres left to the next stop line (0 while turning).</summary>
         public float DistanceToStopLine => phase == Phase.Lane ? pathLength - s : 0f;
 
@@ -77,31 +83,147 @@ namespace TiffinRush.Traffic
 
         float CruiseSpeed => cruiseKmh / 3.6f;
 
-        /// <summary>Where this vehicle's centre stops before a junction: further back for long vehicles, so they never poke into the cross lane.</summary>
-        float JunctionHalf => manager.junctionHalf + Mathf.Max(0f, length * 0.5f - 2.5f);
+        /// <summary>
+        /// Distance from a junction's centre to this vehicle's centre at the stop line: the nose
+        /// stays outside the junction (manager.junctionHalf is where noses stop), so turning
+        /// vehicles never have to squeeze past someone waiting.
+        /// </summary>
+        float JunctionHalf => manager.junctionHalf + length * 0.5f;
+
+        /// <summary>One stretch of path: a straight lane or a curve through a junction.</summary>
+        struct Piece
+        {
+            public bool curve;
+            public Vector3 a, c, b;
+            public float length;
+
+            public void Eval(float d, out Vector3 pos, out Vector3 tangent)
+            {
+                float t = length > 0.001f ? Mathf.Clamp01(d / length) : 1f;
+                if (curve)
+                {
+                    pos = TrafficLanes.Bezier(a, c, b, t);
+                    tangent = TrafficLanes.BezierTangent(a, c, b, t);
+                }
+                else
+                {
+                    pos = Vector3.Lerp(a, b, t);
+                    tangent = b - a;
+                }
+                tangent.y = 0f;
+            }
+        }
+
+        Piece LanePiece(int fromNode, int toNode)
+        {
+            Vector3 a = manager.Node(fromNode), b = manager.Node(toNode);
+            var p = new Piece
+            {
+                a = TrafficLanes.LaneStart(a, b, manager.laneOffset, JunctionHalf),
+                b = TrafficLanes.StopLine(a, b, manager.laneOffset, JunctionHalf)
+            };
+            p.length = Vector3.Distance(p.a, p.b);
+            return p;
+        }
+
+        Piece TurnPiece(int fromNode, int atNode, int toNode)
+        {
+            Vector3 a = manager.Node(fromNode), b = manager.Node(atNode), n = manager.Node(toNode);
+            var p = new Piece
+            {
+                curve = true,
+                a = TrafficLanes.StopLine(a, b, manager.laneOffset, JunctionHalf),
+                b = TrafficLanes.LaneStart(b, n, manager.laneOffset, JunctionHalf)
+            };
+            p.c = TrafficLanes.TurnControl(p.a, TrafficLanes.Dir(a, b), p.b, TrafficLanes.Dir(b, n));
+            p.length = TrafficLanes.BezierLength(p.a, p.c, p.b);
+            return p;
+        }
+
+        Piece current;
 
         void EnterLane()
         {
             phase = Phase.Lane;
-            Vector3 a = manager.Node(from), b = manager.Node(to);
-            p0 = TrafficLanes.LaneStart(a, b, manager.laneOffset, JunctionHalf);
-            p1 = TrafficLanes.StopLine(a, b, manager.laneOffset, JunctionHalf);
-            pathLength = Vector3.Distance(p0, p1);
-            s = 0f;
+            SetCurrent(LanePiece(from, to));
             next = -1;
         }
 
         void EnterTurn()
         {
             phase = Phase.Turn;
-            Vector3 a = manager.Node(from), b = manager.Node(to), n = manager.Node(next);
-            Vector3 entry = TrafficLanes.StopLine(a, b, manager.laneOffset, JunctionHalf);
-            Vector3 exit = TrafficLanes.LaneStart(b, n, manager.laneOffset, JunctionHalf);
-            p0 = entry;
-            p1 = exit;
-            c = TrafficLanes.TurnControl(entry, TrafficLanes.Dir(a, b), exit, TrafficLanes.Dir(b, n));
-            pathLength = TrafficLanes.BezierLength(p0, c, p1);
+            SetCurrent(TurnPiece(from, to, next));
+        }
+
+        void SetCurrent(Piece piece)
+        {
+            current = piece;
+            p0 = piece.a;
+            c = piece.c;
+            p1 = piece.b;
+            pathLength = piece.length;
             s = 0f;
+        }
+
+        readonly Piece[] ahead = new Piece[3];
+        static readonly Collider[] overlaps = new Collider[8];
+        static int vehicleMask;
+
+        static int VehicleMask
+        {
+            get
+            {
+                if (vehicleMask == 0)
+                {
+                    int layer = LayerMask.NameToLayer("Vehicles");
+                    vehicleMask = layer >= 0 ? 1 << layer : ~0;
+                }
+                return vehicleMask;
+            }
+        }
+
+        /// <summary>
+        /// Free distance in front of the nose along the path this vehicle will actually drive
+        /// (round the bend, into the next road), up to maxDistance. Only other vehicles and the
+        /// rider count: buildings and walls never stand in a lane.
+        /// </summary>
+        float Clearance(float maxDistance, out Collider blocker)
+        {
+            blocker = null;
+            int count = 0;
+            var rest = current;
+            ahead[count++] = rest;
+            if (phase == Phase.Lane && next >= 0)
+            {
+                ahead[count++] = TurnPiece(from, to, next);
+                ahead[count++] = LanePiece(to, next);
+            }
+            else if (phase == Phase.Turn) ahead[count++] = LanePiece(to, next);
+
+            const float step = 1.2f;
+            var half = new Vector3(width * 0.5f, 0.5f, step * 0.5f);
+            for (float d = 0f; d < maxDistance; d += step)
+            {
+                // Distance along the path from where we are to the middle of this sample box.
+                float along = s + length * 0.5f + d + step * 0.5f;
+                int i = 0;
+                while (i < count - 1 && along > ahead[i].length)
+                {
+                    along -= ahead[i].length;
+                    i++;
+                }
+                ahead[i].Eval(along, out Vector3 pos, out Vector3 tangent);
+                var rot = tangent.sqrMagnitude > 1e-4f ? Quaternion.LookRotation(tangent) : transform.rotation;
+                int n = Physics.OverlapBoxNonAlloc(pos + Vector3.up * 0.8f, half, overlaps, rot, VehicleMask,
+                    QueryTriggerInteraction.Ignore);
+                for (int k = 0; k < n; k++)
+                {
+                    if (overlaps[k].attachedRigidbody == rb) continue;
+                    blocker = overlaps[k];
+                    return d;
+                }
+            }
+            return float.MaxValue;
         }
 
         void FixedUpdate()
@@ -110,44 +232,54 @@ namespace TiffinRush.Traffic
             float dt = Time.fixedDeltaTime;
             float limit = phase == Phase.Lane ? CruiseSpeed : turnSpeed;
             WaitingAtJunction = false;
+            BlockedBy = "";
+            if (phase == Phase.Lane && next < 0) next = manager.ChooseNext(from, to);
 
-            // Anything ahead? Keep a gap that we can always stop within.
+            // Keep a gap to anything on our path that we can always stop within.
             float lookAhead = 3f + gap + speed * speed / (2f * braking);
-            Vector3 forward = transform.forward;
-            Vector3 origin = transform.position + Vector3.up * 0.8f + forward * (length * 0.5f + 0.15f);
-            var half = new Vector3(width * 0.45f, 0.45f, 0.1f);
+            float clearAhead = Clearance(lookAhead, out Collider blocker);
             bool playerAhead = false;
-            float clearAhead = float.MaxValue;
-            if (Physics.BoxCast(origin, half, forward, out RaycastHit hit, transform.rotation, lookAhead,
-                    ~0, QueryTriggerInteraction.Ignore))
+            if (blocker)
             {
-                clearAhead = hit.distance;
-                limit = Mathf.Min(limit, TrafficLanes.StoppingSpeed(hit.distance - gap, braking));
-                playerAhead = hit.rigidbody && hit.rigidbody.GetComponent<ScooterController>();
+                limit = Mathf.Min(limit, TrafficLanes.StoppingSpeed(clearAhead - gap, braking));
+                var body = blocker.attachedRigidbody;
+                playerAhead = body && body.GetComponent<ScooterController>();
+                BlockedBy = blocker.name + (body ? " (" + body.name + ")" : "");
             }
 
             if (phase == Phase.Lane)
             {
-                if (next < 0) next = manager.ChooseNext(from, to);
                 float toStop = pathLength - s;
                 bool claimed = manager.IsClaimedBy(to, this);
-                // Only the front vehicle of a queue may claim the junction.
-                if (!claimed && toStop < 12f && clearAhead > toStop) claimed = manager.TryClaim(to, this);
+                if (toStop < 12f)
+                {
+                    // Enter only if the way through AND room on the far side are free
+                    // ("don't block the box"); otherwise give the junction to someone else.
+                    float needed = toStop + TurnPiece(from, to, next).length + length * 0.5f + gap;
+                    bool clear = Clearance(needed, out _) >= needed;
+                    if (clear && !claimed) claimed = manager.TryClaim(to, this);
+                    else if (!clear && claimed)
+                    {
+                        manager.Release(to, this);
+                        claimed = false;
+                    }
+                }
                 if (claimed)
                     limit = Mathf.Min(limit, Mathf.Sqrt(turnSpeed * turnSpeed + 2f * braking * toStop));
                 else
                 {
                     limit = Mathf.Min(limit, TrafficLanes.StoppingSpeed(toStop - 0.3f, braking));
                     WaitingAtJunction = toStop < 3f;
+                    if (BlockedBy.Length == 0 && toStop < 3f) BlockedBy = "junction " + to + " held by " + manager.OwnerOf(to);
                 }
             }
-
 
             float rate = limit > speed ? acceleration : braking * (limit < speed - 3f ? 1.6f : 1f);
             speed = Mathf.MoveTowards(speed, Mathf.Max(0f, limit), rate * dt);
             SetBrakeLights(limit < speed - 0.1f || speed < 0.5f);
 
             UpdateHorn(playerAhead, dt);
+            StoppedFor = speed < 0.3f ? StoppedFor + dt : 0f;
 
             s += speed * dt;
             if (s >= pathLength)
