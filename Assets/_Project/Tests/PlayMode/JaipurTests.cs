@@ -1,0 +1,196 @@
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.TestTools;
+using TiffinRush.Core;
+using TiffinRush.Delivery;
+using TiffinRush.Routing;
+using TiffinRush.Traffic;
+using TiffinRush.UI;
+using TiffinRush.Vehicle;
+using TiffinRush.World;
+
+namespace TiffinRush.Tests
+{
+    /// <summary>The Jaipur city (built from OpenStreetMap roads) and switching between cities.</summary>
+    public class JaipurTests
+    {
+        [SetUp]
+        public void SetUp()
+        {
+            SaveSystem.PathOverride = Path.Combine(Application.temporaryCachePath, "jaipur_test_save.json");
+            SaveSystem.Delete();
+            GameFlow.StartOnMainMenuOverride = false;
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            Time.timeScale = 1f;
+            SaveSystem.Delete();
+            SaveSystem.PathOverride = null;
+            GameFlow.StartOnMainMenuOverride = null;
+            TrafficManager.CountOverride = null;
+        }
+
+        static IEnumerator Load()
+        {
+            SceneManager.LoadScene("Jaipur");
+            yield return null;
+            yield return null;
+        }
+
+        static bool HitsBuilding(Vector3 centre, Vector3 halfExtents, Quaternion rotation)
+        {
+            foreach (var c in Physics.OverlapBox(centre, halfExtents, rotation, ~0, QueryTriggerInteraction.Ignore))
+                if (c.name == "Building") return true;
+            return false;
+        }
+
+        [UnityTest]
+        public IEnumerator City_HasRoadsBuildingsAndPlaces()
+        {
+            TrafficManager.CountOverride = 0;
+            yield return Load();
+            var generator = Object.FindFirstObjectByType<CityGenerator>();
+            Assert.IsNotNull(generator);
+            Assert.Greater(generator.BuildingCount, 1500, "Plenty of buildings line the roads");
+            Assert.Greater(RoadNetwork.Instance.nodes.Count, 400);
+
+            var points = Object.FindObjectsByType<DeliveryPoint>(FindObjectsSortMode.None);
+            int restaurants = 0, customers = 0;
+            foreach (var p in points) { if (p.kind == DeliveryPointKind.Restaurant) restaurants++; else customers++; }
+            Assert.AreEqual(8, restaurants);
+            Assert.GreaterOrEqual(customers, 30);
+            Assert.AreEqual(3, FuelStation.All.Count);
+            Assert.IsNotNull(GarageZone.Instance);
+        }
+
+        [UnityTest]
+        public IEnumerator EveryPlace_IsOnARoad_Reachable_AndClearOfBuildings()
+        {
+            TrafficManager.CountOverride = 0;
+            yield return Load();
+            var roads = RoadNetwork.Instance;
+            var scooter = Object.FindFirstObjectByType<ScooterController>();
+            var start = scooter.transform.position;
+            Assert.IsFalse(HitsBuilding(start + Vector3.up, new Vector3(0.6f, 0.8f, 1.2f), scooter.transform.rotation), "The start point is clear");
+
+            var places = new List<(string name, Transform t)>();
+            foreach (var p in Object.FindObjectsByType<DeliveryPoint>(FindObjectsSortMode.None)) places.Add((p.displayName, p.transform));
+            foreach (var f in FuelStation.All) places.Add((f.displayName, f.transform));
+            places.Add(("Rush Garage", GarageZone.Instance.transform));
+
+            var route = new List<Vector3>();
+            foreach (var (name, t) in places)
+            {
+                RoutePlanner.NearestOnGraph(roads.nodes, roads.edges, t.position, out _, out Vector3 onRoad);
+                Assert.Less(Vector3.Distance(onRoad, t.position), 6f, $"{name} is by a road");
+                Assert.Greater(roads.Plan(start, t.position, route), 0f, $"{name} can be reached from the start");
+                Assert.IsFalse(HitsBuilding(t.position + Vector3.up, new Vector3(1.5f, 0.8f, 1.5f), t.rotation), $"{name} is not inside a building");
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator Traffic_NeverGridlocks_OverFiveMinutes()
+        {
+            yield return Load();
+            var scooterRb = Object.FindFirstObjectByType<ScooterController>().GetComponent<Rigidbody>();
+            scooterRb.isKinematic = true;
+            scooterRb.position = new Vector3(0f, -60f, 0f);
+            var traffic = TrafficManager.Instance;
+            Assert.Greater(traffic.Cars.Count, 30, "The city has busy roads");
+
+            Time.timeScale = 10f;
+            float simulated = 0f, worst = 0f;
+            var report = new System.Text.StringBuilder();
+            while (simulated < 300f)
+            {
+                yield return new WaitForFixedUpdate();
+                simulated += Time.fixedDeltaTime;
+                foreach (var car in traffic.Cars)
+                    if (car.StoppedFor > 25f && car.StoppedFor > worst)
+                    {
+                        worst = car.StoppedFor;
+                        report.Clear();
+                        report.AppendLine($"Stuck at t={simulated:0}s:");
+                        foreach (var c in traffic.Cars)
+                            if (c.StoppedFor > 3f) report.AppendLine("  " + c.DebugState + " at " + c.transform.position);
+                    }
+            }
+            Time.timeScale = 1f;
+            if (report.Length > 0) Debug.Log("[Traffic] " + report);
+            Assert.Less(worst, 25f, report.ToString());
+        }
+
+        [UnityTest]
+        public IEnumerator Orders_WorkInJaipur()
+        {
+            TrafficManager.CountOverride = 0;
+            yield return Load();
+            var deliveries = DeliveryManager.Instance;
+            deliveries.offerTimeout = 999f;
+            float wait = 0f;
+            while (deliveries.CurrentState != DeliveryManager.State.OrderOffered && wait < 12f)
+            {
+                wait += Time.deltaTime;
+                yield return null;
+            }
+            Assert.AreEqual(DeliveryManager.State.OrderOffered, deliveries.CurrentState);
+            deliveries.AcceptCurrentOffer();
+            yield return new WaitForSeconds(0.5f);
+            Assert.IsTrue(GpsNavigator.Instance.HasRoute, "The GPS finds a road route in Jaipur");
+        }
+
+        [UnityTest]
+        public IEnumerator CitySwitch_LoadsTheOtherCity_AndKeepsProgress()
+        {
+            TrafficManager.CountOverride = 0;
+            GameFlow.StartOnMainMenuOverride = true;
+            SceneManager.LoadScene("Prototype");
+            yield return null;
+            yield return null;
+            RiderProfile.Instance.AddMoney(777);
+            int money = RiderProfile.Instance.Money;
+
+            GameFlow.Instance.SwitchCity(CityCatalog.IndexOf("jaipur"));
+            yield return null;
+            yield return null;
+            Assert.AreEqual("Jaipur", SceneManager.GetActiveScene().name);
+            Assert.AreEqual("Jaipur", CityCatalog.Current.name);
+            Assert.AreEqual(GameState.MainMenu, GameFlow.Instance.State, "Switching keeps you on the menu");
+            Assert.AreEqual(money, RiderProfile.Instance.Money, "Money comes along");
+            Assert.AreEqual("jaipur", GameSettings.City, "The choice is remembered");
+
+            GameFlow.Instance.SwitchCity(CityCatalog.IndexOf("rushtown"));
+            yield return null;
+            yield return null;
+            Assert.AreEqual("Prototype", SceneManager.GetActiveScene().name);
+        }
+
+        [UnityTest]
+        public IEnumerator Capture_JaipurScreens()
+        {
+            GameFlow.StartOnMainMenuOverride = true;
+            yield return Load();
+            yield return new WaitForSecondsRealtime(1.5f);
+            var ui = GameUI.Instance;
+            var cam = Camera.main;
+            ui.MainMenu.Refresh();
+            UIScreenshotTests.Capture(ui, cam, "jaipur_menu.png");
+
+            GameFlow.Instance.Continue();
+            yield return new WaitForSeconds(2.5f);
+            UIScreenshotTests.Capture(ui, cam, "jaipur_street.png");
+
+            GameFlow.Instance.OpenMap();
+            yield return new WaitForSecondsRealtime(0.4f);
+            UIScreenshotTests.Capture(ui, cam, "jaipur_city_map.png");
+            GameFlow.Instance.CloseMap();
+            GameSettings.City = "rushtown";
+        }
+    }
+}

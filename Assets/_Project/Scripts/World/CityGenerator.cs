@@ -1,0 +1,260 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace TiffinRush.World
+{
+    /// <summary>
+    /// Builds a map-based city's roads and buildings from its city file when the scene loads
+    /// (and in the editor, so the scene shows the city while you work). Nothing it makes is
+    /// saved into the scene, which keeps the scene file small; the same file and seed always
+    /// give the same city. Restaurants, pumps and the garage are placed by the scene builder,
+    /// which hands over keep-clear circles so no building lands on them.
+    /// </summary>
+    [ExecuteAlways]
+    [DefaultExecutionOrder(-200)]
+    public class CityGenerator : MonoBehaviour
+    {
+        public TextAsset cityFile;
+        public int seed = 1;
+
+        [Header("Materials")]
+        public Material asphalt;
+        public Material footpath;
+        public Material roadPaint;
+        public Material[] walls;
+        public Material[] awnings;
+        public Material waterTank;
+
+        [Tooltip("No buildings inside these circles (x, z, radius): restaurants, pumps, the garage.")]
+        public List<Vector3> keepClear = new List<Vector3>();
+
+        public int BuildingCount { get; private set; }
+        public CityLayout Layout { get; private set; }
+
+        GameObject generated;
+        const float FootpathY = 0.015f, AsphaltY = 0.03f, PaintY = 0.045f;
+        const float TileSize = 128f;
+
+        void OnEnable() => Generate();
+
+        void OnDisable() => Clear();
+
+        void Clear()
+        {
+            if (!generated) return;
+            if (Application.isPlaying) Destroy(generated);
+            else DestroyImmediate(generated);
+            generated = null;
+        }
+
+        public void Generate()
+        {
+            Clear();
+            if (!cityFile || walls == null || walls.Length == 0) return;
+            Layout = CityLayout.FromJson(cityFile.text);
+            generated = new GameObject("Generated City");
+            generated.hideFlags = HideFlags.DontSave;
+            generated.transform.SetParent(transform, false);
+            BuildRoads();
+            BuildBuildings();
+        }
+
+        // ------------------------------------------------------------------ Roads
+
+        void BuildRoads()
+        {
+            var file = Layout.File;
+            var foot = new MeshBuilder();
+            var road = new MeshBuilder();
+            var paint = new MeshBuilder();
+            foreach (var e in file.edges)
+            {
+                Vector2 a = Layout.Nodes[e.a], b = Layout.Nodes[e.b];
+                float half = e.width * 0.5f;
+                foot.Strip(a, b, half + CityLayout.FootpathWidth, FootpathY);
+                road.Strip(a, b, half, AsphaltY);
+                if (e.width >= 9f) Dashes(paint, a, b, Layout.NodeRadius[e.a] + 2f, Layout.NodeRadius[e.b] + 2f);
+            }
+            for (int i = 0; i < Layout.Nodes.Length; i++)
+            {
+                if (Layout.NodeRadius[i] <= 0f) continue;
+                foot.Disc(Layout.Nodes[i], Layout.NodeRadius[i] + CityLayout.FootpathWidth, FootpathY);
+                road.Disc(Layout.Nodes[i], Layout.NodeRadius[i], AsphaltY);
+            }
+            AddMesh("Footpaths", foot.ToMesh("Footpaths"), footpath);
+            AddMesh("Roads", road.ToMesh("Roads"), asphalt);
+            AddMesh("Road Markings", paint.ToMesh("Road Markings"), roadPaint);
+        }
+
+        static void Dashes(MeshBuilder mb, Vector2 a, Vector2 b, float skipStart, float skipEnd)
+        {
+            float len = Vector2.Distance(a, b);
+            Vector2 dir = (b - a) / Mathf.Max(len, 0.01f);
+            for (float t = skipStart; t + 3f <= len - skipEnd; t += 6f)
+                mb.Strip(a + dir * t, a + dir * (t + 3f), 0.08f, PaintY);
+        }
+
+        void AddMesh(string name, Mesh mesh, Material material)
+        {
+            var go = new GameObject(name);
+            go.hideFlags = HideFlags.DontSave;
+            go.transform.SetParent(generated.transform, false);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = material;
+            mr.shadowCastingMode = ShadowCastingMode.Off;
+        }
+
+        // ------------------------------------------------------------------ Buildings
+
+        void BuildBuildings()
+        {
+            var lots = Layout.PlanBuildings(seed, keepClear, walls.Length, awnings != null ? awnings.Length : 0);
+            BuildingCount = lots.Count;
+
+            // One mesh per 128 m tile, with a sub-mesh per material: few draw calls, small culling units.
+            var tiles = new Dictionary<Vector2Int, Dictionary<Material, MeshBuilder>>();
+            MeshBuilder Batch(Vector2 p, Material m)
+            {
+                var key = new Vector2Int(Mathf.FloorToInt(p.x / TileSize), Mathf.FloorToInt(p.y / TileSize));
+                if (!tiles.TryGetValue(key, out var byMat)) tiles[key] = byMat = new Dictionary<Material, MeshBuilder>();
+                if (!byMat.TryGetValue(m, out var mb)) byMat[m] = mb = new MeshBuilder();
+                return mb;
+            }
+
+            Transform colliders = null;
+            if (Application.isPlaying)
+            {
+                colliders = new GameObject("Building Colliders").transform;
+                colliders.SetParent(generated.transform, false);
+            }
+
+            foreach (var lot in lots)
+            {
+                var wall = walls[lot.color];
+                var rot = Quaternion.LookRotation(new Vector3(lot.outward.x, 0f, lot.outward.y));
+                Vector3 c = new Vector3(lot.center.x, 0f, lot.center.y);
+                var size = new Vector3(lot.halfFront * 2f, lot.height, lot.halfDepth * 2f);
+                var mb = Batch(lot.center, wall);
+                mb.Box(c + Vector3.up * (lot.height * 0.5f), rot, size);
+                mb.Box(c + Vector3.up * (lot.height + 0.3f), rot, new Vector3(size.x + 0.3f, 0.6f, size.z + 0.3f)); // parapet
+                if (lot.tank && waterTank)
+                {
+                    Vector3 tank = c + rot * new Vector3(lot.halfFront * 0.4f, 0f, lot.halfDepth * 0.3f) + Vector3.up * (lot.height + 1.1f);
+                    Batch(lot.center, waterTank).Box(tank, rot, new Vector3(1.4f, 1.4f, 1.4f));
+                }
+                if (lot.shop && awnings != null && awnings.Length > 0)
+                {
+                    // Shop awning over the footpath, above the rider's head.
+                    Vector3 awning = c + rot * new Vector3(0f, 0f, -lot.halfDepth - 0.9f) + Vector3.up * 3.3f;
+                    Batch(lot.center, awnings[lot.awning % awnings.Length]).Box(awning, rot, new Vector3(size.x - 0.6f, 0.15f, 1.8f));
+                }
+
+                if (colliders)
+                {
+                    var col = new GameObject("Building").transform;
+                    col.SetParent(colliders, false);
+                    col.SetPositionAndRotation(c + Vector3.up * (lot.height * 0.5f), rot);
+                    col.gameObject.AddComponent<BoxCollider>().size = size;
+                }
+            }
+
+            foreach (var tile in tiles)
+            {
+                var go = new GameObject($"Buildings {tile.Key.x},{tile.Key.y}");
+                go.hideFlags = HideFlags.DontSave;
+                go.transform.SetParent(generated.transform, false);
+                var mats = new List<Material>();
+                var parts = new List<MeshBuilder>();
+                foreach (var kv in tile.Value) { mats.Add(kv.Key); parts.Add(kv.Value); }
+                go.AddComponent<MeshFilter>().sharedMesh = MeshBuilder.Combine(go.name, parts);
+                go.AddComponent<MeshRenderer>().sharedMaterials = mats.ToArray();
+            }
+        }
+
+        // ------------------------------------------------------------------ Mesh helper
+
+        /// <summary>Collects quads and boxes into a mesh (flat-shaded, normals per face).</summary>
+        public class MeshBuilder
+        {
+            readonly List<Vector3> verts = new List<Vector3>();
+            readonly List<Vector3> normals = new List<Vector3>();
+            readonly List<int> tris = new List<int>();
+
+            void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 n)
+            {
+                int i = verts.Count;
+                verts.Add(a); verts.Add(b); verts.Add(c); verts.Add(d);
+                normals.Add(n); normals.Add(n); normals.Add(n); normals.Add(n);
+                tris.Add(i); tris.Add(i + 1); tris.Add(i + 2);
+                tris.Add(i); tris.Add(i + 2); tris.Add(i + 3);
+            }
+
+            /// <summary>A flat strip along a→b (facing up), 'half' wide on each side.</summary>
+            public void Strip(Vector2 a, Vector2 b, float half, float y)
+            {
+                Vector2 dir = (b - a).normalized;
+                Vector2 side = new Vector2(-dir.y, dir.x) * half;
+                Vector3 V(Vector2 p) => new Vector3(p.x, y, p.y);
+                Quad(V(a - side), V(a + side), V(b + side), V(b - side), Vector3.up);
+            }
+
+            /// <summary>A flat 16-sided disc (fills the joins between strips at a junction).</summary>
+            public void Disc(Vector2 c, float r, float y)
+            {
+                int start = verts.Count;
+                verts.Add(new Vector3(c.x, y, c.y));
+                normals.Add(Vector3.up);
+                const int sides = 16;
+                for (int k = 0; k < sides; k++)
+                {
+                    float ang = -k * Mathf.PI * 2f / sides;
+                    verts.Add(new Vector3(c.x + Mathf.Cos(ang) * r, y, c.y + Mathf.Sin(ang) * r));
+                    normals.Add(Vector3.up);
+                }
+                for (int k = 0; k < sides; k++)
+                {
+                    tris.Add(start);
+                    tris.Add(start + 1 + k);
+                    tris.Add(start + 1 + (k + 1) % sides);
+                }
+            }
+
+            /// <summary>An upright box (no bottom face).</summary>
+            public void Box(Vector3 center, Quaternion rot, Vector3 size)
+            {
+                Vector3 h = size * 0.5f;
+                Vector3 P(float x, float y, float z) => center + rot * new Vector3(x * h.x, y * h.y, z * h.z);
+                Vector3 f = rot * Vector3.forward, r = rot * Vector3.right, u = Vector3.up;
+                Quad(P(-1, 1, -1), P(-1, 1, 1), P(1, 1, 1), P(1, 1, -1), u);      // top
+                Quad(P(-1, -1, 1), P(1, -1, 1), P(1, 1, 1), P(-1, 1, 1), f);      // back (+z)
+                Quad(P(1, -1, -1), P(-1, -1, -1), P(-1, 1, -1), P(1, 1, -1), -f); // front (-z)
+                Quad(P(1, -1, 1), P(1, -1, -1), P(1, 1, -1), P(1, 1, 1), r);      // right
+                Quad(P(-1, -1, -1), P(-1, -1, 1), P(-1, 1, 1), P(-1, 1, -1), -r); // left
+            }
+
+            public Mesh ToMesh(string name) => Combine(name, new List<MeshBuilder> { this });
+
+            public static Mesh Combine(string name, List<MeshBuilder> parts)
+            {
+                var mesh = new Mesh { name = name, hideFlags = HideFlags.DontSave };
+                var v = new List<Vector3>();
+                var n = new List<Vector3>();
+                foreach (var p in parts) { v.AddRange(p.verts); n.AddRange(p.normals); }
+                if (v.Count > 65000) mesh.indexFormat = IndexFormat.UInt32;
+                mesh.SetVertices(v);
+                mesh.SetNormals(n);
+                mesh.subMeshCount = parts.Count;
+                int offset = 0;
+                for (int i = 0; i < parts.Count; i++)
+                {
+                    mesh.SetTriangles(parts[i].tris, i, true, offset);
+                    offset += parts[i].verts.Count;
+                }
+                mesh.RecalculateBounds();
+                return mesh;
+            }
+        }
+    }
+}

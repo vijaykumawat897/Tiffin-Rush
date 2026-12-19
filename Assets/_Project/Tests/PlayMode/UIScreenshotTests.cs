@@ -20,7 +20,7 @@ namespace TiffinRush.Tests
     /// </summary>
     public class UIScreenshotTests
     {
-        string folder;
+        static string folder => System.IO.Path.GetFullPath(System.IO.Path.Combine(Application.dataPath, "..", "Screenshots"));
 
         [SetUp]
         public void SetUp()
@@ -28,7 +28,6 @@ namespace TiffinRush.Tests
             SaveSystem.PathOverride = Path.Combine(Application.temporaryCachePath, "screenshot_test_save.json");
             SaveSystem.Delete();
             GameFlow.StartOnMainMenuOverride = true;
-            folder = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "Screenshots"));
             Directory.CreateDirectory(folder);
         }
 
@@ -164,7 +163,7 @@ namespace TiffinRush.Tests
         }
 
         /// <summary>Draws the scene and the UI into a texture (the overlay canvas is switched to the camera just for the shot).</summary>
-        void Capture(GameUI ui, Camera cam, string file)
+        internal static void Capture(GameUI ui, Camera cam, string file)
         {
             const int w = 1920, h = 1080;
             var canvas = ui.Canvas;

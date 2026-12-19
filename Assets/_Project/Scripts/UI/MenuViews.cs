@@ -55,7 +55,8 @@ namespace TiffinRush.UI
     {
         public readonly UIScreen Screen;
         readonly Button continueButton, newGameButton, settingsButton;
-        readonly TextMeshProUGUI riderInfo;
+        readonly UIOptionButton cityButton;
+        readonly TextMeshProUGUI riderInfo, cityValue, cityBlurb;
         readonly Action openSettings;
         bool confirmNewGame;
 
@@ -92,6 +93,7 @@ namespace TiffinRush.UI
             riderInfo.rectTransform.TopStrip(404f, 32f, 114f, 40f);
 
             var col = MenuParts.ButtonColumn(side, UIFactory.TopLeft, new Vector2(110f, -470f), 420f);
+            cityButton = AddCityRow(col, out cityValue);
             continueButton = MenuParts.AddButton(col, "Continue", () => GameFlow.Instance?.Continue(), true, 68f);
             newGameButton = MenuParts.AddButton(col, "New game", OnNewGame);
             settingsButton = MenuParts.AddButton(col, "Settings", () => openSettings());
@@ -101,6 +103,37 @@ namespace TiffinRush.UI
             version.rectTransform.Place(UIFactory.BottomLeft, new Vector2(114f, 36f), new Vector2(500f, 26f));
             var controls = UIFactory.Text(side, "Controls", "Mouse, keyboard or gamepad", 18f, UIPalette.TextDim);
             controls.rectTransform.Place(UIFactory.BottomLeft, new Vector2(114f, 64f), new Vector2(500f, 26f));
+            cityBlurb = UIFactory.Text(side, "City Info", "", 18f, UIPalette.TextDim);
+            cityBlurb.textWrappingMode = TextWrappingModes.Normal;
+            cityBlurb.rectTransform.Place(UIFactory.BottomLeft, new Vector2(114f, 100f), new Vector2(520f, 52f));
+        }
+
+        static UIOptionButton AddCityRow(RectTransform column, out TextMeshProUGUI value)
+        {
+            var img = UIFactory.Panel(column, "City", Color.white, UIFactory.RoundedSmall);
+            img.raycastTarget = true;
+            var le = img.gameObject.AddComponent<LayoutElement>();
+            le.preferredHeight = le.minHeight = 62f;
+            var button = img.gameObject.AddComponent<UIOptionButton>();
+            UIFactory.StyleButton(button, false);
+            var label = UIFactory.Text(img.transform, "Label", "City", 24f, UIPalette.TextDim);
+            label.rectTransform.Stretch(22f, 0f, 260f, 0f);
+            value = UIFactory.Text(img.transform, "Value", "", 26f, UIPalette.Yellow, TextAlignmentOptions.Right, true);
+            value.rectTransform.Stretch(90f, 0f, 22f, 0f);
+            button.Step = step =>
+            {
+                // Next city whose scene is in the build; switching loads it behind the menu.
+                int n = CityCatalog.All.Length;
+                int current = Mathf.Max(0, CityCatalog.IndexOfScene(CityCatalog.Current.scene));
+                for (int k = 1; k < n; k++)
+                {
+                    int i = ((current + step * k) % n + n) % n;
+                    if (!CityCatalog.IsAvailable(CityCatalog.All[i])) continue;
+                    GameFlow.Instance?.SwitchCity(i);
+                    return;
+                }
+            };
+            return button;
         }
 
         static bool HasProgress
@@ -115,6 +148,9 @@ namespace TiffinRush.UI
         public void Refresh()
         {
             confirmNewGame = false;
+            var city = CityCatalog.Current;
+            cityValue.text = $"<color=#A8AFBD>\u2039</color>  {city.name}  <color=#A8AFBD>\u203A</color>";
+            cityBlurb.text = city.blurb + (city.id == "jaipur" ? "\nMap data \u00A9 OpenStreetMap contributors" : "");
             bool progress = HasProgress;
             continueButton.Label().text = progress ? "Continue" : "Start riding";
             newGameButton.gameObject.SetActive(progress);
@@ -125,7 +161,8 @@ namespace TiffinRush.UI
                 : "";
         }
 
-        public Selectable FirstButton => continueButton;
+        /// <summary>The city row right after switching city (so Left / Right keeps flicking through), else Continue.</summary>
+        public Selectable FirstButton => GameFlow.JustSwitchedCity ? cityButton : continueButton;
 
         void OnNewGame()
         {

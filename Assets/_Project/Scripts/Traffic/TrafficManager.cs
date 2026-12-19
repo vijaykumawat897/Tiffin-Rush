@@ -30,6 +30,7 @@ namespace TiffinRush.Traffic
         readonly List<TrafficCar> cars = new List<TrafficCar>();
         readonly Dictionary<int, TrafficCar> junctionOwner = new Dictionary<int, TrafficCar>();
         List<int>[] neighbours;
+        readonly List<Vector2Int> laneEdges = new List<Vector2Int>();
         RoadNetwork roads;
 
         public IReadOnlyList<TrafficCar> Cars => cars;
@@ -47,14 +48,123 @@ namespace TiffinRush.Traffic
             roads = RoadNetwork.Instance ? RoadNetwork.Instance : FindFirstObjectByType<RoadNetwork>();
             if (!roads || roads.edges.Count == 0 || vehiclePrefabs == null || vehiclePrefabs.Length == 0) return;
 
-            neighbours = new List<int>[roads.nodes.Count];
-            for (int i = 0; i < neighbours.Length; i++) neighbours[i] = new List<int>(4);
+            BuildLaneGraph();
+            if (laneEdges.Count == 0) return;
+            SpawnAll(CountOverride ?? vehicleCount);
+        }
+
+        /// <summary>
+        /// The roads traffic may drive: every road long enough for the longest vehicle to stop
+        /// clear of both junctions, minus one of any pair of roads running side by side (their
+        /// lanes would overlap), minus dead ends (vehicles never U-turn). On the grid town that
+        /// is every road; on a real map it leaves short lanes and stubs to the rider.
+        /// </summary>
+        void BuildLaneGraph()
+        {
+            var nodes = roads.nodes;
+            float longest = 0f;
+            foreach (var p in vehiclePrefabs) if (p) longest = Mathf.Max(longest, p.length);
+            float minLength = 2f * (junctionHalf + longest * 0.5f) + 2f;
+            float laneClearance = 2f * (laneOffset + 1.2f) + 1f;
+
+            var kept = new List<Vector2Int>();
+            var lengths = new List<float>();
             foreach (var e in roads.edges)
+            {
+                float len = Vector3.Distance(nodes[e.x], nodes[e.y]);
+                if (len >= minLength) { kept.Add(e); lengths.Add(len); }
+            }
+
+            // Side-by-side roads: keep the longer one.
+            var drop = new bool[kept.Count];
+            for (int i = 0; i < kept.Count; i++)
+            for (int j = i + 1; j < kept.Count; j++)
+            {
+                if (drop[i] || drop[j]) continue;
+                Vector2Int a = kept[i], b = kept[j];
+                int shared = a.x == b.x || a.x == b.y ? a.x : a.y == b.x || a.y == b.y ? a.y : -1;
+                if (shared >= 0)
+                {
+                    // Roads meeting at a sharp angle: their lanes overlap beyond the junction.
+                    float skip = junctionHalf + longest;
+                    if (!SharpFork(nodes, a, b, shared, skip, laneClearance) && !SharpFork(nodes, b, a, shared, skip, laneClearance)) continue;
+                }
+                else if (SegmentDistance(nodes[a.x], nodes[a.y], nodes[b.x], nodes[b.y]) >= laneClearance) continue;
+                if (lengths[i] >= lengths[j]) drop[j] = true; else drop[i] = true;
+            }
+            laneEdges.Clear();
+            for (int i = 0; i < kept.Count; i++) if (!drop[i]) laneEdges.Add(kept[i]);
+
+            // Trim dead ends until none are left.
+            var degree = new int[nodes.Count];
+            bool trimmed = true;
+            while (trimmed)
+            {
+                System.Array.Clear(degree, 0, degree.Length);
+                foreach (var e in laneEdges) { degree[e.x]++; degree[e.y]++; }
+                int before = laneEdges.Count;
+                laneEdges.RemoveAll(e => degree[e.x] < 2 || degree[e.y] < 2);
+                trimmed = laneEdges.Count != before;
+            }
+
+            neighbours = new List<int>[nodes.Count];
+            for (int i = 0; i < neighbours.Length; i++) neighbours[i] = new List<int>(4);
+            foreach (var e in laneEdges)
             {
                 neighbours[e.x].Add(e.y);
                 neighbours[e.y].Add(e.x);
             }
-            SpawnAll(CountOverride ?? vehicleCount);
+        }
+
+        /// <summary>
+        /// True if two roads leaving the same junction stay closer than 'clearance' somewhere
+        /// past 'skip' metres from it (where vehicles drive their lanes rather than turn).
+        /// </summary>
+        static bool SharpFork(List<Vector3> nodes, Vector2Int a, Vector2Int b, int shared, float skip, float clearance)
+        {
+            Vector3 n = nodes[shared];
+            Vector3 pa = nodes[a.x == shared ? a.y : a.x], pb = nodes[b.x == shared ? b.y : b.x];
+            float lenA = Vector3.Distance(n, pa);
+            for (float d = skip; d <= lenA; d += 2f)
+            {
+                Vector3 p = Vector3.Lerp(n, pa, d / lenA);
+                if (SegmentDistance(p, p, n, pb) < clearance) return true;
+            }
+            return false;
+        }
+
+        static float SegmentDistance(Vector3 a, Vector3 b, Vector3 c, Vector3 d)
+        {
+            float PointTo(Vector3 p, Vector3 s0, Vector3 s1)
+            {
+                Vector3 seg = s1 - s0;
+                seg.y = 0f;
+                Vector3 rel = p - s0;
+                rel.y = 0f;
+                float t = Mathf.Clamp01(Vector3.Dot(rel, seg) / Mathf.Max(seg.sqrMagnitude, 1e-4f));
+                return (rel - seg * t).magnitude;
+            }
+            // Crossing segments are 0 apart.
+            float Cross(Vector3 o, Vector3 p, Vector3 q) => (p.x - o.x) * (q.z - o.z) - (p.z - o.z) * (q.x - o.x);
+            if (Cross(a, b, c) * Cross(a, b, d) < 0f && Cross(c, d, a) * Cross(c, d, b) < 0f) return 0f;
+            return Mathf.Min(Mathf.Min(PointTo(a, c, d), PointTo(b, c, d)), Mathf.Min(PointTo(c, a, b), PointTo(d, a, b)));
+        }
+
+        /// <summary>Roads traffic drives on (see BuildLaneGraph).</summary>
+        public IReadOnlyList<Vector2Int> LaneEdges => laneEdges;
+
+        /// <summary>
+        /// A node where only two lane roads meet is a bend, not a junction: vehicles from both
+        /// directions use their own lanes, so nobody has to wait for it.
+        /// </summary>
+        public bool IsBend(int node) => neighbours != null && neighbours[node].Count == 2;
+
+        /// <summary>True when the path a→b→c hardly turns (no need to slow down for it).</summary>
+        public bool IsGentle(int a, int b, int c)
+        {
+            Vector3 d1 = TrafficLanes.Dir(roads.nodes[a], roads.nodes[b]);
+            Vector3 d2 = TrafficLanes.Dir(roads.nodes[b], roads.nodes[c]);
+            return Vector3.Dot(d1, d2) > 0.9f;
         }
 
         void SpawnAll(int count)
@@ -65,7 +175,7 @@ namespace TiffinRush.Traffic
             int guard = 0;
             while (cars.Count < count && guard++ < count * 40)
             {
-                var edge = roads.edges[Random.Range(0, roads.edges.Count)];
+                var edge = laneEdges[Random.Range(0, laneEdges.Count)];
                 bool flip = Random.value < 0.5f;
                 int from = flip ? edge.y : edge.x, to = flip ? edge.x : edge.y;
                 Vector3 a = roads.nodes[from], b = roads.nodes[to];
@@ -113,6 +223,7 @@ namespace TiffinRush.Traffic
 
         public bool TryClaim(int junction, TrafficCar car)
         {
+            if (IsBend(junction)) return true;
             if (junctionOwner.TryGetValue(junction, out var owner) && owner && owner != car) return false;
             junctionOwner[junction] = car;
             return true;
@@ -126,7 +237,7 @@ namespace TiffinRush.Traffic
         public string OwnerOf(int junction) =>
             junctionOwner.TryGetValue(junction, out var owner) && owner ? owner.name + "#" + owner.GetInstanceID() : "none";
 
-        public bool IsClaimedBy(int junction, TrafficCar car) =>
+        public bool IsClaimedBy(int junction, TrafficCar car) => IsBend(junction) ||
             junctionOwner.TryGetValue(junction, out var owner) && owner == car;
     }
 }

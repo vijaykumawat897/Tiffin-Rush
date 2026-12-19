@@ -32,7 +32,7 @@ namespace TiffinRush.EditorTools
         const float BlockSize = 40f;
         const float Pitch = 50f;                        // block size + road width
         const float RoadWidth = Pitch - BlockSize;      // 10 m
-        const float CurbHeight = 0.2f;
+        static float CurbHeight = 0.2f;                 // footpath height (0 in cities built from maps)
 
         static System.Random rng;
         static readonly Dictionary<string, Material> materials = new Dictionary<string, Material>();
@@ -85,13 +85,14 @@ namespace TiffinRush.EditorTools
         /// <summary>Batch mode: build the scene, then save screenshots. Used for automated checks.</summary>
         public static void BuildAndCapture()
         {
-            Build();
+            BuildAllCities();
             PrototypeScreenshot.Capture();
         }
 
         public static void Build()
         {
             rng = new System.Random(1234); // fixed seed: same town every rebuild
+            CurbHeight = 0.2f;
             materials.Clear();
             EnsureFolders();
 
@@ -110,10 +111,23 @@ namespace TiffinRush.EditorTools
             var points = BuildDeliveryPoints(blockTypes);
             BuildParkedCars(town, points);
 
-            var scooter = BuildScooter();
-            scooter.transform.SetPositionAndRotation(new Vector3(-Pitch / 2f, 0.05f, 0f), Quaternion.identity);
+            float center = (TownMin + TownMax) / 2f;
+            BuildPlayerAndSystems(new Vector3(-Pitch / 2f, 0.05f, 0f), Quaternion.identity,
+                new Vector3(center, 0f, center), (TownMax - TownMin) * 0.62f, 80f);
 
-            BuildCamera(scooter.transform);
+            EditorSceneManager.SaveScene(scene, ScenePath);
+            SetBuildScenes();
+            AssetDatabase.SaveAssets();
+            Debug.Log($"[TiffinRush] Prototype scene built: {ScenePath}. Press Play to ride.");
+        }
+
+        /// <summary>Scooter, camera and every game system: the same in every city.</summary>
+        static void BuildPlayerAndSystems(Vector3 spawn, Quaternion spawnRotation, Vector3 orbitCenter, float orbitRadius, float orbitHeight)
+        {
+            var scooter = BuildScooter();
+            scooter.transform.SetPositionAndRotation(spawn, spawnRotation);
+
+            BuildCamera(scooter.transform, orbitCenter, orbitRadius, orbitHeight);
 
             var systems = new GameObject("Game Systems");
             systems.AddComponent<GameFlow>();
@@ -124,11 +138,6 @@ namespace TiffinRush.EditorTools
             BuildTraffic(systems);
             systems.AddComponent<Minimap>();
             systems.AddComponent<GameUI>();
-
-            EditorSceneManager.SaveScene(scene, ScenePath);
-            EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
-            AssetDatabase.SaveAssets();
-            Debug.Log($"[TiffinRush] Prototype scene built: {ScenePath}. Press Play to ride.");
         }
 
         // --------------------------------------------------------------------
@@ -372,11 +381,6 @@ namespace TiffinRush.EditorTools
         static void BuildFuelStations(List<Vector3> used)
         {
             var parent = new GameObject("Fuel Stations").transform;
-            var canopyMat = Mat("Fuel Canopy", new Color(0.95f, 0.95f, 0.95f));
-            var bandMat = Mat("Fuel Blue", new Color(0.15f, 0.4f, 0.85f));
-            var pumpMat = Mat("Fuel Pump", new Color(0.85f, 0.15f, 0.15f));
-            var pole = Mat("Sign Pole", new Color(0.2f, 0.2f, 0.2f));
-            var ringMat = Mat("Fuel Ring", new Color(0.3f, 0.6f, 1f), unlit: true);
 
             // Spread around the outer ring road and the middle of town.
             (int i, int j, int side, string name)[] sites =
@@ -395,10 +399,22 @@ namespace TiffinRush.EditorTools
                     pos = EdgePoint(site.i, site.j, site.side, along, 2.5f);
                 }
                 used.Add(pos);
+                BuildFuelStationAt(parent, pos, Quaternion.LookRotation(-SideNormal(site.side)), site.name);
+            }
+        }
 
-                var go = new GameObject($"Fuel Station - {site.name}");
+        /// <summary>A fuel station by the road (forward = away from the road, towards the plot).</summary>
+        static void BuildFuelStationAt(Transform parent, Vector3 pos, Quaternion rotation, string name)
+        {
+            var canopyMat = Mat("Fuel Canopy", new Color(0.95f, 0.95f, 0.95f));
+            var bandMat = Mat("Fuel Blue", new Color(0.15f, 0.4f, 0.85f));
+            var pumpMat = Mat("Fuel Pump", new Color(0.85f, 0.15f, 0.15f));
+            var pole = Mat("Sign Pole", new Color(0.2f, 0.2f, 0.2f));
+            var ringMat = Mat("Fuel Ring", new Color(0.3f, 0.6f, 1f), unlit: true);
+            {
+                var go = new GameObject($"Fuel Station - {name}");
                 go.transform.SetParent(parent, false);
-                go.transform.SetPositionAndRotation(pos, Quaternion.LookRotation(-SideNormal(site.side)));
+                go.transform.SetPositionAndRotation(pos, rotation);
                 var t = go.transform;
 
                 var trigger = go.AddComponent<BoxCollider>();
@@ -406,7 +422,7 @@ namespace TiffinRush.EditorTools
                 trigger.size = new Vector3(8f, 3f, 5f);
                 trigger.center = new Vector3(0f, 1.5f, 0f);
                 var station = go.AddComponent<FuelStation>();
-                station.displayName = site.name;
+                station.displayName = name;
 
                 // Canopy over the lane, held up by pillars on the footpath (forward = towards the block).
                 Box("Canopy", t, new Vector3(0f, 4.6f, 0.8f), new Vector3(9f, 0.4f, 7f), canopyMat, collider: false);
@@ -436,11 +452,14 @@ namespace TiffinRush.EditorTools
             }
         }
 
-        static DeliveryPoint MakePoint(Transform parent, DeliveryPointKind kind, string name, Vector3 pos, int side, Material beaconMat)
+        static DeliveryPoint MakePoint(Transform parent, DeliveryPointKind kind, string name, Vector3 pos, int side, Material beaconMat) =>
+            MakePoint(parent, kind, name, pos, Quaternion.LookRotation(-SideNormal(side)), beaconMat);
+
+        static DeliveryPoint MakePoint(Transform parent, DeliveryPointKind kind, string name, Vector3 pos, Quaternion rotation, Material beaconMat)
         {
             var go = new GameObject($"{kind} - {name}");
             go.transform.SetParent(parent, false);
-            go.transform.SetPositionAndRotation(pos, Quaternion.LookRotation(-SideNormal(side)));
+            go.transform.SetPositionAndRotation(pos, rotation);
 
             var trigger = go.AddComponent<BoxCollider>();
             trigger.isTrigger = true;
@@ -606,7 +625,7 @@ namespace TiffinRush.EditorTools
             Part(PrimitiveType.Cube, name, parent, (from + to) / 2f, new Vector3(thickness, thickness, d.magnitude), mat, Quaternion.LookRotation(d));
         }
 
-        static void BuildCamera(Transform target)
+        static void BuildCamera(Transform target, Vector3 orbitCenter, float orbitRadius, float orbitHeight)
         {
             var go = new GameObject("Main Camera") { tag = "MainCamera" };
             var cam = go.AddComponent<Camera>();
@@ -621,10 +640,9 @@ namespace TiffinRush.EditorTools
 
             // Slow aerial orbit behind the main menu (GameFlow switches between the two).
             var orbit = go.AddComponent<MenuCameraOrbit>();
-            float center = (TownMin + TownMax) / 2f;
-            orbit.center = new Vector3(center, 0f, center);
-            orbit.radius = (TownMax - TownMin) * 0.62f;
-            orbit.height = 80f;
+            orbit.center = orbitCenter;
+            orbit.radius = orbitRadius;
+            orbit.height = orbitHeight;
             orbit.enabled = false;
         }
 

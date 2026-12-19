@@ -20,7 +20,12 @@ namespace TiffinRush.EditorTools
                 pos = EdgePoint(i, j, side, along, 2.5f);
             }
             used.Add(pos);
+            BuildGarageAt(pos, Quaternion.LookRotation(-SideNormal(side)));
+        }
 
+        /// <summary>The garage by the road (forward = away from the road, towards the plot).</summary>
+        static void BuildGarageAt(Vector3 pos, Quaternion rotation)
+        {
             var purple = Mat("Garage Purple", new Color(0.45f, 0.28f, 0.75f));
             var grey = Mat("Garage Grey", new Color(0.55f, 0.56f, 0.6f));
             var door = Mat("Garage Door", new Color(0.32f, 0.33f, 0.37f));
@@ -29,7 +34,7 @@ namespace TiffinRush.EditorTools
             var pole = Mat("Sign Pole", new Color(0.2f, 0.2f, 0.2f));
 
             var go = new GameObject("Garage - Rush Garage");
-            go.transform.SetPositionAndRotation(pos, Quaternion.LookRotation(-SideNormal(side)));
+            go.transform.SetPositionAndRotation(pos, rotation);
             var t = go.transform;
 
             var trigger = go.AddComponent<BoxCollider>();

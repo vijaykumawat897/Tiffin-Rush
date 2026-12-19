@@ -16,6 +16,8 @@ namespace TiffinRush.Core
         public static int QualityIndex { get; set; } = -1;
         public static bool VSync { get; set; } = true;
         public static bool MinimapNorthUp { get; set; }
+        /// <summary>Id of the city to ride in (see CityCatalog).</summary>
+        public static string City { get; set; } = "rushtown";
 
         static bool loaded;
 
@@ -44,6 +46,7 @@ namespace TiffinRush.Core
             QualityIndex = PlayerPrefs.GetInt(Prefix + "Quality", QualitySettings.GetQualityLevel());
             VSync = PlayerPrefs.GetInt(Prefix + "VSync", 1) == 1;
             MinimapNorthUp = PlayerPrefs.GetInt(Prefix + "MinimapNorthUp", 0) == 1;
+            City = PlayerPrefs.GetString(Prefix + "City", "rushtown");
             loaded = true;
         }
 
@@ -60,6 +63,7 @@ namespace TiffinRush.Core
             PlayerPrefs.SetInt(Prefix + "Quality", QualityIndex);
             PlayerPrefs.SetInt(Prefix + "VSync", VSync ? 1 : 0);
             PlayerPrefs.SetInt(Prefix + "MinimapNorthUp", MinimapNorthUp ? 1 : 0);
+            PlayerPrefs.SetString(Prefix + "City", City);
             PlayerPrefs.Save();
         }
 

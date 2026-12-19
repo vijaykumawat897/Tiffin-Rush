@@ -230,10 +230,15 @@ namespace TiffinRush.Traffic
         {
             if (!manager) return;
             float dt = Time.fixedDeltaTime;
-            float limit = phase == Phase.Lane ? CruiseSpeed : turnSpeed;
+            bool smoothBend = next >= 0 && manager.IsBend(to) && manager.IsGentle(from, to, next);
+            float limit = phase == Phase.Lane || smoothBend ? CruiseSpeed : turnSpeed;
             WaitingAtJunction = false;
             BlockedBy = "";
-            if (phase == Phase.Lane && next < 0) next = manager.ChooseNext(from, to);
+            if (phase == Phase.Lane && next < 0)
+            {
+                next = manager.ChooseNext(from, to);
+                smoothBend = manager.IsBend(to) && manager.IsGentle(from, to, next);
+            }
 
             // Keep a gap to anything on our path that we can always stop within.
             float lookAhead = 3f + gap + speed * speed / (2f * braking);
@@ -247,7 +252,13 @@ namespace TiffinRush.Traffic
                 BlockedBy = blocker.name + (body ? " (" + body.name + ")" : "");
             }
 
-            if (phase == Phase.Lane)
+            if (phase == Phase.Lane && manager.IsBend(to))
+            {
+                // A bend: no one to wait for, just slow down for a sharp one.
+                if (!smoothBend)
+                    limit = Mathf.Min(limit, Mathf.Sqrt(turnSpeed * turnSpeed + 2f * braking * (pathLength - s)));
+            }
+            else if (phase == Phase.Lane)
             {
                 float toStop = pathLength - s;
                 bool claimed = manager.IsClaimedBy(to, this);

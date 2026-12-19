@@ -213,6 +213,12 @@ namespace TiffinRush.UI
 
             var scooter = UnityEngine.Object.FindFirstObjectByType<ScooterController>();
             var roads = RoadNetwork.Instance;
+            // Rows shrink to fit bigger cities (the list has about 578 px above the route line).
+            float rowHeight = Mathf.Clamp(586f / Mathf.Max(1, places.Count) - 8f, 36f, 54f);
+            bool compact = rowHeight < 46f;
+            // Map labels: every marker first, then name tags placed where they overlap nothing.
+            var taken = new List<Rect>();
+            foreach (var p in places) taken.Add(new Rect(ToMap(p.position) - new Vector2(13f, 13f), new Vector2(26f, 26f)));
             for (int i = 0; i < places.Count; i++)
             {
                 var place = places[i];
@@ -226,15 +232,15 @@ namespace TiffinRush.UI
                     if (d >= 0f) distance = UIFormat.Distance(d);
                 }
                 string kindLabel = place.kind == "Restaurant" ? "Food" : place.kind;
-                var button = MenuParts.AddButton(listColumn, "", () => NavigateTo(index), false, 54f);
+                var button = MenuParts.AddButton(listColumn, "", () => NavigateTo(index), false, rowHeight);
                 var label = button.Label();
                 label.alignment = TextAlignmentOptions.Left;
-                label.fontSize = 21f;
+                label.fontSize = compact ? 18f : 21f;
                 label.text = $"{place.name}   {UIFormat.Colored(kindLabel, UIPalette.TextDim)}";
                 label.rectTransform.Stretch(46f, 0f, 120f, 0f);
                 var swatch = UIFactory.Panel(button.transform, "Swatch", place.color, UIFactory.RoundedSmall);
                 swatch.rectTransform.Place(new Vector2(0f, 0.5f), new Vector2(16f, 0f), new Vector2(18f, 18f));
-                var dist = UIFactory.Text(button.transform, "Distance", distance, 20f, UIPalette.TextDim, TextAlignmentOptions.Right);
+                var dist = UIFactory.Text(button.transform, "Distance", distance, compact ? 17f : 20f, UIPalette.TextDim, TextAlignmentOptions.Right);
                 dist.rectTransform.Stretch(12f, 0f, 16f, 0f);
                 placeButtons.Add(button);
 
@@ -248,11 +254,18 @@ namespace TiffinRush.UI
                     t.rectTransform.Stretch();
                 }
                 else marker.sprite = UIFactory.Circle;
-                // Name on a dark tag beside the marker (to the left near the right edge, so it never clips).
-                bool leftSide = ToMap(place.position).x > MapSize * 0.5f - 230f;
+                // Name on a dark tag beside the marker: right if it fits, else left, else no tag
+                // (the list still names it). Never off the map, never over another label.
                 var tag = UIFactory.Panel(marker.transform, "Name Tag", new Color(0f, 0f, 0f, 0.68f), UIFactory.RoundedSmall);
                 var name = UIFactory.Text(tag.transform, "Name", place.name, 16f, Color.white, TextAlignmentOptions.Center, true);
                 float width = name.GetPreferredValues(place.name, 400f, 30f).x + 16f;
+                Vector2 m = ToMap(place.position);
+                var right = new Rect(m.x + 17f, m.y - 12f, width, 24f);
+                var left = new Rect(m.x - 17f - width, m.y - 12f, width, 24f);
+                bool rightFree = FitsLabel(right, taken, i), leftFree = FitsLabel(left, taken, i);
+                bool leftSide = !rightFree && leftFree;
+                if (!rightFree && !leftFree) tag.gameObject.SetActive(false);
+                else taken.Add(leftSide ? left : right);
                 var tagRt = tag.rectTransform;
                 tagRt.anchorMin = tagRt.anchorMax = new Vector2(leftSide ? 0f : 1f, 0.5f);
                 tagRt.pivot = new Vector2(leftSide ? 1f : 0f, 0.5f);
@@ -261,6 +274,16 @@ namespace TiffinRush.UI
                 name.rectTransform.Stretch();
                 placeMarkers.Add(marker.gameObject);
             }
+        }
+
+        /// <summary>A label rect fits if it stays on the map and touches no marker but its own, and no other label.</summary>
+        bool FitsLabel(Rect r, List<Rect> taken, int ownMarker)
+        {
+            float h = MapSize * 0.5f;
+            if (r.xMin < -h + 2f || r.xMax > h - 2f || r.yMin < -h + 2f || r.yMax > h - 2f) return false;
+            for (int k = 0; k < taken.Count; k++)
+                if (k != ownMarker && taken[k].Overlaps(r)) return false;
+            return true;
         }
 
         // ------------------------------------------------------------------ Navigation

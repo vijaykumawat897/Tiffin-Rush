@@ -1,5 +1,6 @@
 using System;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using TiffinRush.CameraSystem;
 using TiffinRush.Delivery;
 using TiffinRush.Vehicle;
@@ -61,6 +62,39 @@ namespace TiffinRush.Core
             followCamera = FindFirstObjectByType<FollowCamera>();
             menuOrbit = FindFirstObjectByType<MenuCameraOrbit>();
             Enter((StartOnMainMenuOverride ?? startOnMainMenu) ? GameState.MainMenu : GameState.Playing);
+            OpenChosenCity();
+        }
+
+        static bool bootChecked;
+
+        /// <summary>True from a city switch until riding starts (the menu keeps the city row selected).</summary>
+        public static bool JustSwitchedCity { get; private set; }
+
+        /// <summary>
+        /// The game boots in the first scene; if the player last rode somewhere else, go there.
+        /// Only in a built game: in the editor the scene you press Play in is the one you get.
+        /// </summary>
+        void OpenChosenCity()
+        {
+            if (bootChecked) return;
+            bootChecked = true;
+            if (Application.isEditor || StartOnMainMenuOverride.HasValue) return;
+            var chosen = CityCatalog.Chosen;
+            if (chosen.scene != SceneManager.GetActiveScene().name && CityCatalog.IsAvailable(chosen))
+                SceneManager.LoadScene(chosen.scene);
+        }
+
+        /// <summary>Main menu: move to another city. Progress is saved first and shared by every city.</summary>
+        public void SwitchCity(int index)
+        {
+            if (index < 0 || index >= CityCatalog.All.Length) return;
+            var city = CityCatalog.All[index];
+            if (city.scene == SceneManager.GetActiveScene().name || !CityCatalog.IsAvailable(city)) return;
+            if (RiderProfile.Instance) RiderProfile.Instance.Save();
+            GameSettings.City = city.id;
+            GameSettings.Save();
+            JustSwitchedCity = true;
+            SceneManager.LoadScene(city.scene);
         }
 
         void Update()
@@ -81,6 +115,7 @@ namespace TiffinRush.Core
         public void Enter(GameState state)
         {
             State = state;
+            if (state == GameState.Playing) JustSwitchedCity = false;
             bool playing = state == GameState.Playing;
             Time.timeScale = playing ? 1f : 0f;
             AudioListener.pause = !playing;
