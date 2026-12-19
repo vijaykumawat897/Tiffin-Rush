@@ -72,6 +72,22 @@ namespace TiffinRush.Core
             (Kb != null && Kb.escapeKey.wasPressedThisFrame) || (Pad != null && Pad.startButton.wasPressedThisFrame);
 
         public static bool HelpPressed =>
-            (Kb != null && Kb.f1Key.wasPressedThisFrame) || (Pad != null && Pad.selectButton.wasPressedThisFrame);
+            (Kb != null && Kb.f1Key.wasPressedThisFrame) || (Pad != null && Pad.dpad.down.wasPressedThisFrame);
+
+        public static bool PhonePressed =>
+            (Kb != null && Kb.tabKey.wasPressedThisFrame) || (Pad != null && Pad.selectButton.wasPressedThisFrame);
+
+        /// <summary>0, 1 or 2 when the 1 / 2 / 3 key was pressed this frame (phone tabs), otherwise -1.</summary>
+        public static int PhoneTabKey =>
+            Kb == null ? -1 :
+            Kb.digit1Key.wasPressedThisFrame ? 0 :
+            Kb.digit2Key.wasPressedThisFrame ? 1 :
+            Kb.digit3Key.wasPressedThisFrame ? 2 : -1;
+
+        /// <summary>Gamepad shoulder buttons: -1 previous phone tab, +1 next, 0 none.</summary>
+        public static int PhoneTabCycle =>
+            Pad == null ? 0 :
+            Pad.rightShoulder.wasPressedThisFrame ? 1 :
+            Pad.leftShoulder.wasPressedThisFrame ? -1 : 0;
     }
 }

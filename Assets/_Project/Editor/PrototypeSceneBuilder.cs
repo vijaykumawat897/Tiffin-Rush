@@ -113,11 +113,12 @@ namespace TiffinRush.EditorTools
             BuildCamera(scooter.transform);
 
             var systems = new GameObject("Game Systems");
+            systems.AddComponent<GameFlow>();
             systems.AddComponent<RiderProfile>();
             systems.AddComponent<ShiftManager>();
             systems.AddComponent<DeliveryManager>();
-            systems.AddComponent<PrototypeHUD>();
             systems.AddComponent<Minimap>();
+            systems.AddComponent<GameUI>();
 
             EditorSceneManager.SaveScene(scene, ScenePath);
             EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
@@ -608,6 +609,14 @@ namespace TiffinRush.EditorTools
             var follow = go.AddComponent<FollowCamera>();
             follow.target = target;
             follow.SnapToTarget();
+
+            // Slow aerial orbit behind the main menu (GameFlow switches between the two).
+            var orbit = go.AddComponent<MenuCameraOrbit>();
+            float center = (TownMin + TownMax) / 2f;
+            orbit.center = new Vector3(center, 0f, center);
+            orbit.radius = (TownMax - TownMin) * 0.62f;
+            orbit.height = 80f;
+            orbit.enabled = false;
         }
 
         // --------------------------------------------------------------------

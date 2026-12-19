@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using TiffinRush.Delivery;
 using TiffinRush.Vehicle;
@@ -50,6 +51,17 @@ namespace TiffinRush.Core
         public ShiftStats Stats => stats;
         public string ClockText => FormatHour(Hour);
 
+        public struct DeliveryRecord
+        {
+            public string place;
+            public int total;
+            public int stars;
+            public bool onTime;
+        }
+
+        /// <summary>Deliveries made this shift, oldest first (shown in the phone app).</summary>
+        public readonly List<DeliveryRecord> History = new List<DeliveryRecord>();
+
         ShiftStats stats;
         bool warnedShiftOver;
         Light sun;
@@ -82,8 +94,12 @@ namespace TiffinRush.Core
             stats = new ShiftStats { levelAtStart = RiderProfile.Instance ? RiderProfile.Instance.Level : 1 };
             warnedShiftOver = false;
             SummaryVisible = false;
+            History.Clear();
             UpdateLighting();
         }
+
+        /// <summary>Starts the current shift over from the beginning (new game).</summary>
+        public void RestartShift() => BeginShift();
 
         void Update()
         {
@@ -107,8 +123,9 @@ namespace TiffinRush.Core
             }
         }
 
-        public void RecordDelivery(DeliveryResult r)
+        public void RecordDelivery(DeliveryResult r, string place = null)
         {
+            History.Add(new DeliveryRecord { place = place, total = r.total, stars = r.stars, onTime = r.onTime });
             stats.deliveries++;
             stats.earned += r.total;
             stats.starsTotal += r.stars;
@@ -129,7 +146,8 @@ namespace TiffinRush.Core
         {
             if (SummaryVisible) return;
             SummaryVisible = true;
-            SetScooterInput(false);
+            if (GameFlow.Instance) GameFlow.Instance.Enter(GameState.ShiftSummary);
+            else SetScooterInput(false);
             if (RiderProfile.Instance) RiderProfile.Instance.Save();
         }
 
@@ -142,7 +160,8 @@ namespace TiffinRush.Core
                 RiderProfile.Instance.Save();
             }
             BeginShift();
-            SetScooterInput(true);
+            if (GameFlow.Instance) GameFlow.Instance.Enter(GameState.Playing);
+            else SetScooterInput(true);
             if (DeliveryManager.Instance)
             {
                 DeliveryManager.Instance.Restart();

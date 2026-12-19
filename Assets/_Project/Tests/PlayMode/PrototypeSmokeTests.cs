@@ -6,6 +6,7 @@ using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using TiffinRush.Core;
 using TiffinRush.Delivery;
+using TiffinRush.UI;
 using TiffinRush.Vehicle;
 
 namespace TiffinRush.Tests
@@ -22,6 +23,7 @@ namespace TiffinRush.Tests
         public void SetUp()
         {
             SaveSystem.PathOverride = Path.Combine(Application.temporaryCachePath, "playmode_test_save.json");
+            GameFlow.StartOnMainMenuOverride = false; // most tests start riding straight away
             SaveSystem.Delete();
         }
 
@@ -31,6 +33,7 @@ namespace TiffinRush.Tests
             Time.timeScale = 1f;
             SaveSystem.Delete();
             SaveSystem.PathOverride = null;
+            GameFlow.StartOnMainMenuOverride = null;
         }
 
         IEnumerator LoadScene()
@@ -151,6 +154,8 @@ namespace TiffinRush.Tests
             Assert.IsTrue(shift.SummaryVisible, "Summary should show when the day ends with no order in progress");
             Assert.IsFalse(scooter.InputEnabled, "Riding is paused on the summary screen");
             Assert.IsTrue(File.Exists(SaveSystem.SavePath), "Progress is saved at the end of a shift");
+            Assert.AreEqual(GameState.ShiftSummary, GameFlow.Instance.State);
+            Assert.IsTrue(GameUI.Instance.Summary.Screen.Visible, "Summary screen is shown");
 
             shift.gameMinutesPerRealSecond = 0.5f;
             shift.StartNextShift();
@@ -158,6 +163,86 @@ namespace TiffinRush.Tests
             Assert.IsTrue(scooter.InputEnabled);
             Assert.AreEqual(shift.startHour, shift.Hour, 0.01f);
             Assert.AreEqual(2, RiderProfile.Instance.ShiftNumber);
+        }
+
+        [UnityTest]
+        public IEnumerator Game_OpensOnMainMenu_ThenContinueStartsRiding()
+        {
+            GameFlow.StartOnMainMenuOverride = true;
+            yield return LoadScene();
+            var flow = GameFlow.Instance;
+            var ui = GameUI.Instance;
+            var scooter = Object.FindFirstObjectByType<ScooterController>();
+            Assert.IsNotNull(flow, "No GameFlow");
+            Assert.IsNotNull(ui, "No GameUI");
+            Assert.AreEqual(GameState.MainMenu, flow.State);
+            Assert.AreEqual(0f, Time.timeScale, "The world is paused behind the main menu");
+            Assert.IsTrue(ui.MainMenu.Screen.Visible);
+            Assert.IsFalse(scooter.InputEnabled);
+
+            flow.Continue();
+            yield return null;
+            Assert.AreEqual(GameState.Playing, flow.State);
+            Assert.AreEqual(1f, Time.timeScale);
+            Assert.IsTrue(scooter.InputEnabled);
+            Assert.IsFalse(ui.MainMenu.Screen.Visible);
+            Assert.IsTrue(ui.Hud.Screen.Visible);
+        }
+
+        [UnityTest]
+        public IEnumerator Pause_StopsTime_AndResumeStartsIt()
+        {
+            yield return LoadScene();
+            var flow = GameFlow.Instance;
+            var scooter = Object.FindFirstObjectByType<ScooterController>();
+            flow.Pause();
+            Assert.AreEqual(GameState.Paused, flow.State);
+            Assert.AreEqual(0f, Time.timeScale);
+            Assert.IsFalse(scooter.InputEnabled);
+            Assert.IsTrue(GameUI.Instance.Pause.Screen.Visible);
+
+            flow.Resume();
+            Assert.AreEqual(GameState.Playing, flow.State);
+            Assert.AreEqual(1f, Time.timeScale);
+            Assert.IsTrue(scooter.InputEnabled);
+            Assert.IsFalse(GameUI.Instance.Pause.Screen.Visible);
+        }
+
+        [UnityTest]
+        public IEnumerator Phone_PopsUpForOffer_AndAcceptingStartsTheOrder()
+        {
+            yield return LoadScene();
+            var manager = DeliveryManager.Instance;
+            var phone = GameUI.Instance.Phone;
+            Assert.IsFalse(phone.IsOpen);
+            float t = 0f;
+            while (manager.CurrentState == DeliveryManager.State.WaitingForOrder && t < 10f)
+            {
+                t += Time.deltaTime;
+                yield return null;
+            }
+            yield return null;
+            Assert.AreEqual(DeliveryManager.State.OrderOffered, manager.CurrentState);
+            Assert.IsTrue(phone.IsOpen, "The phone pops up when an order comes in");
+
+            manager.AcceptCurrentOffer();
+            yield return null;
+            Assert.AreEqual(DeliveryManager.State.GoingToRestaurant, manager.CurrentState);
+            Assert.IsFalse(phone.IsOpen, "The phone tucks away again after answering");
+        }
+
+        [UnityTest]
+        public IEnumerator NewGame_WipesProgress()
+        {
+            yield return LoadScene();
+            var profile = RiderProfile.Instance;
+            profile.AddMoney(500);
+            profile.AddXp(400);
+            GameFlow.Instance.NewGame();
+            yield return null;
+            Assert.AreEqual(profile.startingMoney, profile.Money);
+            Assert.AreEqual(1, profile.Level);
+            Assert.AreEqual(GameState.Playing, GameFlow.Instance.State);
         }
     }
 }

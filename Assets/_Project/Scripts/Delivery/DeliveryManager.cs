@@ -73,6 +73,8 @@ namespace TiffinRush.Delivery
 
         public string Message { get; private set; }
         public bool HasMessage => Time.time < messageUntil;
+        /// <summary>Goes up by one every time a new message is shown.</summary>
+        public int MessageId { get; private set; }
 
         public DeliveryPoint CurrentTargetPoint =>
             CurrentState == State.GoingToRestaurant ? CurrentOrder.restaurant :
@@ -153,8 +155,8 @@ namespace TiffinRush.Delivery
                 case State.OrderOffered:
                     OfferTimeLeft -= dt;
                     if (!AcceptingOrders) DropOffer("Shift is over. No more orders.");
-                    else if (GameInput.InteractPressed) AcceptOffer();
-                    else if (GameInput.DeclinePressed) DropOffer("Order declined.");
+                    else if (GameInput.InteractPressed) AcceptCurrentOffer();
+                    else if (GameInput.DeclinePressed) DeclineCurrentOffer();
                     else if (OfferTimeLeft <= 0f) DropOffer("Order missed. Another one will come.");
                     break;
 
@@ -217,8 +219,14 @@ namespace TiffinRush.Delivery
             CurrentState = State.OrderOffered;
         }
 
-        void AcceptOffer()
+        public void DeclineCurrentOffer()
         {
+            if (CurrentState == State.OrderOffered) DropOffer("Order declined.");
+        }
+
+        public void AcceptCurrentOffer()
+        {
+            if (CurrentState != State.OrderOffered) return;
             TimeLeft = CurrentOrder.timeLimit;
             CurrentOrder.restaurant.SetHighlighted(true);
             CurrentState = State.GoingToRestaurant;
@@ -256,7 +264,7 @@ namespace TiffinRush.Delivery
                 profile.AddXp(r.xp);
                 profile.RecordDelivery(r.stars);
             }
-            if (ShiftManager.Instance) ShiftManager.Instance.RecordDelivery(r);
+            if (ShiftManager.Instance) ShiftManager.Instance.RecordDelivery(r, order.customer.displayName);
 
             string timing = r.onTime ? $"on time (+₹{r.timeBonus})" : $"late (-₹{r.latePenalty})";
             string tipText = r.tip > 0 ? $", tip ₹{r.tip}" : "";
@@ -302,6 +310,7 @@ namespace TiffinRush.Delivery
         {
             Message = text;
             messageUntil = Time.time + seconds;
+            MessageId++;
         }
     }
 }

@@ -1,0 +1,321 @@
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+using TiffinRush.Core;
+using TiffinRush.Delivery;
+using TiffinRush.Vehicle;
+
+namespace TiffinRush.UI
+{
+    /// <summary>
+    /// Riding HUD: wallet, level and rating (top-left), shift clock, current order card
+    /// (top-centre), minimap (top-right), speed and fuel (bottom-right), prompts and toasts
+    /// (bottom-centre) and the controls panel (F1).
+    /// </summary>
+    public class HudView
+    {
+        public readonly UIScreen Screen;
+
+        readonly ScooterController scooter;
+        readonly ScooterFuel fuel;
+
+        TextMeshProUGUI money, level, rating, shiftLine, clock, clockTag;
+        UIBar xpBar;
+
+        RectTransform orderCard;
+        TextMeshProUGUI orderStep, orderTimer, orderPlace, orderInfo, pillText;
+        GameObject activeGroup, pillGroup, foodGroup;
+        UIBar heatBar, conditionBar;
+        TextMeshProUGUI heatValue, conditionValue;
+
+        TextMeshProUGUI speed, fuelValue, fuelWarning;
+        UIBar fuelBar;
+
+        Image promptBack;
+        TextMeshProUGUI promptText;
+        UIScreen toast;
+        TextMeshProUGUI toastText;
+        int lastMessageId = -1;
+
+        UIScreen help;
+        float helpHideAt;
+
+        public HudView(RectTransform parent, Minimap minimap, float helpAutoHideSeconds)
+        {
+            scooter = Object.FindFirstObjectByType<ScooterController>();
+            fuel = scooter ? scooter.GetComponent<ScooterFuel>() : null;
+
+            var root = UIFactory.Rect(parent, "HUD").Stretch();
+            root.gameObject.AddComponent<CanvasGroup>();
+            Screen = root.gameObject.AddComponent<UIScreen>();
+
+            BuildStats(root);
+            BuildOrderCard(root);
+            BuildSpeedAndFuel(root);
+            BuildPromptAndToast(root);
+            BuildHelp(root);
+            if (minimap) minimap.BuildView(root);
+
+            helpHideAt = Time.unscaledTime + helpAutoHideSeconds;
+        }
+
+        // ------------------------------------------------------------ build
+
+        void BuildStats(RectTransform root)
+        {
+            var card = UIFactory.Panel(root, "Stats", UIPalette.Panel).rectTransform
+                .Place(UIFactory.TopLeft, new Vector2(24f, -24f), new Vector2(330f, 160f));
+            money = UIFactory.Text(card, "Money", "", 38f, UIPalette.Text, bold: true);
+            money.rectTransform.TopStrip(10f, 46f, 20f, 20f);
+            level = UIFactory.Text(card, "Level", "", 22f, UIPalette.Text, bold: true);
+            level.rectTransform.Place(UIFactory.TopLeft, new Vector2(20f, -60f), new Vector2(110f, 30f));
+            xpBar = UIFactory.Bar(card, "XP", UIPalette.Blue);
+            xpBar.Root.Place(UIFactory.TopLeft, new Vector2(130f, -69f), new Vector2(180f, 12f));
+            rating = UIFactory.Text(card, "Rating", "", 21f, UIPalette.Text);
+            rating.rectTransform.TopStrip(90f, 28f, 20f, 20f);
+            shiftLine = UIFactory.Text(card, "Shift", "", 18f, UIPalette.TextDim);
+            shiftLine.rectTransform.TopStrip(120f, 26f, 20f, 20f);
+
+            var clockCard = UIFactory.Panel(root, "Clock", UIPalette.Panel).rectTransform
+                .Place(UIFactory.TopLeft, new Vector2(24f, -194f), new Vector2(330f, 58f));
+            clock = UIFactory.Text(clockCard, "Time", "", 28f, UIPalette.Text, bold: true);
+            clock.rectTransform.Stretch(20f, 0f, 150f, 0f);
+            clockTag = UIFactory.Text(clockCard, "Tag", "", 18f, UIPalette.TextDim, TextAlignmentOptions.Right, true);
+            clockTag.rectTransform.Stretch(120f, 0f, 18f, 0f);
+        }
+
+        void BuildOrderCard(RectTransform root)
+        {
+            orderCard = UIFactory.Panel(root, "Order Card", UIPalette.Panel).rectTransform
+                .Place(UIFactory.TopCenter, new Vector2(0f, -24f), new Vector2(560f, 196f));
+
+            pillGroup = UIFactory.Rect(orderCard, "Pill").Stretch().gameObject;
+            pillText = UIFactory.Text(pillGroup.transform, "Text", "", 22f, UIPalette.Text, TextAlignmentOptions.Center);
+            pillText.rectTransform.Stretch(16f, 0f, 16f, 0f);
+
+            var active = UIFactory.Rect(orderCard, "Active").Stretch();
+            activeGroup = active.gameObject;
+            orderStep = UIFactory.Text(active, "Step", "", 24f, UIPalette.Orange, bold: true);
+            orderStep.rectTransform.TopStrip(12f, 34f, 20f, 160f);
+            orderTimer = UIFactory.Text(active, "Timer", "", 30f, UIPalette.Text, TextAlignmentOptions.Right, true);
+            orderTimer.rectTransform.TopStrip(10f, 38f, 200f, 20f);
+            orderPlace = UIFactory.Text(active, "Place", "", 24f, UIPalette.Text);
+            orderPlace.rectTransform.TopStrip(50f, 32f, 20f, 20f);
+            orderInfo = UIFactory.Text(active, "Info", "", 19f, UIPalette.TextDim);
+            orderInfo.rectTransform.TopStrip(84f, 28f, 20f, 20f);
+
+            var food = UIFactory.Rect(active, "Food").TopStrip(122f, 64f);
+            foodGroup = food.gameObject;
+            heatBar = MeterRow(food, "Heat", 0f, out heatValue);
+            conditionBar = MeterRow(food, "Condition", 30f, out conditionValue);
+        }
+
+        static UIBar MeterRow(RectTransform parent, string name, float top, out TextMeshProUGUI value)
+        {
+            var label = UIFactory.Text(parent, name, name, 18f, UIPalette.TextDim);
+            label.rectTransform.Place(UIFactory.TopLeft, new Vector2(20f, -top), new Vector2(110f, 26f));
+            var bar = UIFactory.Bar(parent, name + " Bar", UIPalette.Green);
+            bar.Root.Place(UIFactory.TopLeft, new Vector2(130f, -top - 7f), new Vector2(300f, 13f));
+            value = UIFactory.Text(parent, name + " Value", "", 18f, UIPalette.Text);
+            value.rectTransform.Place(UIFactory.TopLeft, new Vector2(446f, -top), new Vector2(100f, 26f));
+            return bar;
+        }
+
+        void BuildSpeedAndFuel(RectTransform root)
+        {
+            var speedCard = UIFactory.Panel(root, "Speed", UIPalette.Panel).rectTransform
+                .Place(UIFactory.BottomRight, new Vector2(-24f, 24f), new Vector2(240f, 116f));
+            speed = UIFactory.Text(speedCard, "Value", "0", 76f, UIPalette.Text, TextAlignmentOptions.Right, true);
+            speed.rectTransform.Stretch(10f, 0f, 92f, 8f);
+            var unit = UIFactory.Text(speedCard, "Unit", "km/h", 20f, UIPalette.TextDim, TextAlignmentOptions.BottomLeft);
+            unit.rectTransform.Stretch(156f, 0f, 10f, 26f);
+
+            var fuelCard = UIFactory.Panel(root, "Fuel", UIPalette.Panel).rectTransform
+                .Place(UIFactory.BottomRight, new Vector2(-24f, 150f), new Vector2(240f, 50f));
+            var fuelLabel = UIFactory.Text(fuelCard, "Label", "Fuel", 20f, UIPalette.Text, bold: true);
+            fuelLabel.rectTransform.Stretch(14f, 0f, 160f, 0f);
+            fuelBar = UIFactory.Bar(fuelCard, "Bar", UIPalette.Green);
+            fuelBar.Root.Place(new Vector2(0f, 0.5f), new Vector2(72f, 0f), new Vector2(100f, 13f));
+            fuelValue = UIFactory.Text(fuelCard, "Value", "", 18f, UIPalette.Text, TextAlignmentOptions.Right);
+            fuelValue.rectTransform.Stretch(170f, 0f, 14f, 0f);
+
+            fuelWarning = UIFactory.Text(root, "Fuel Warning", "", 21f, UIPalette.Red, TextAlignmentOptions.Right, true);
+            fuelWarning.rectTransform.Place(UIFactory.BottomRight, new Vector2(-28f, 206f), new Vector2(620f, 34f));
+            fuelWarning.outlineWidth = 0.2f;
+            fuelWarning.outlineColor = Color.black;
+        }
+
+        void BuildPromptAndToast(RectTransform root)
+        {
+            promptBack = UIFactory.Panel(root, "Prompt", UIPalette.Panel);
+            promptBack.rectTransform.Place(UIFactory.BottomCenter, new Vector2(0f, 150f), new Vector2(680f, 60f));
+            promptText = UIFactory.Text(promptBack.transform, "Text", "", 28f, UIPalette.Yellow, TextAlignmentOptions.Center, true);
+            promptText.rectTransform.Stretch(16f, 0f, 16f, 0f);
+
+            var toastBack = UIFactory.Panel(root, "Toast", UIPalette.Panel);
+            toastBack.rectTransform.Place(UIFactory.BottomCenter, new Vector2(0f, 40f), new Vector2(860f, 74f));
+            toastBack.gameObject.AddComponent<CanvasGroup>();
+            toast = toastBack.gameObject.AddComponent<UIScreen>();
+            toast.fadeSpeed = 4f;
+            toastText = UIFactory.Text(toastBack.transform, "Text", "", 23f, UIPalette.Text, TextAlignmentOptions.Center);
+            toastText.textWrappingMode = TextWrappingModes.Normal;
+            toastText.rectTransform.Stretch(20f, 6f, 20f, 6f);
+            toast.SetImmediate(false);
+        }
+
+        void BuildHelp(RectTransform root)
+        {
+            var panel = UIFactory.Panel(root, "Controls", UIPalette.Panel);
+            panel.rectTransform.Place(UIFactory.TopRight, new Vector2(-24f, -384f), new Vector2(360f, 384f));
+            panel.gameObject.AddComponent<CanvasGroup>();
+            help = panel.gameObject.AddComponent<UIScreen>();
+
+            var title = UIFactory.Text(panel.transform, "Title", "Controls", 24f, UIPalette.Text, bold: true);
+            title.rectTransform.TopStrip(12f, 32f, 18f, 18f);
+            string[,] lines =
+            {
+                { "W / S", "Throttle / brake" },
+                { "A / D", "Steer" },
+                { "Space", "Handbrake" },
+                { "E", "Accept / pick up / deliver / fuel" },
+                { "Q", "Decline order" },
+                { "Tab", "Phone (1 2 3 switch tabs)" },
+                { "H", "Horn" },
+                { "R", "Reset scooter" },
+                { "Esc", "Pause" },
+                { "F1", "Show / hide this panel" }
+            };
+            for (int i = 0; i < lines.GetLength(0); i++)
+            {
+                var key = UIFactory.Text(panel.transform, "Key", lines[i, 0], 18f, UIPalette.Yellow, bold: true);
+                key.rectTransform.TopStrip(50f + i * 32f, 30f, 18f, 260f);
+                var what = UIFactory.Text(panel.transform, "Action", lines[i, 1], 18f, UIPalette.Text);
+                what.rectTransform.TopStrip(50f + i * 32f, 30f, 96f, 12f);
+            }
+        }
+
+        // ------------------------------------------------------------ update
+
+        public void Tick()
+        {
+            if (GameInput.HelpPressed) { help.Show(!help.Visible); helpHideAt = float.MaxValue; }
+            if (help.Visible && Time.unscaledTime > helpHideAt) help.Show(false);
+
+            UpdateStats();
+            UpdateOrderCard();
+            UpdateSpeedAndFuel();
+            UpdatePromptAndToast();
+        }
+
+        void UpdateStats()
+        {
+            var profile = RiderProfile.Instance;
+            if (profile)
+            {
+                money.text = UIFormat.Money(profile.Money);
+                level.text = $"Level {profile.Level}";
+                xpBar.Set(profile.LevelProgress);
+                rating.text = profile.RatingCount > 0
+                    ? $"Rating  <b>{profile.AverageRating:0.0}</b> / 5  <color=#A8AFBD>({profile.RatingCount})</color>"
+                    : "Rating  -";
+                shiftLine.text = $"Shift {profile.ShiftNumber}  \u00B7  {profile.Deliveries} deliveries";
+            }
+
+            var shift = ShiftManager.Instance;
+            if (shift)
+            {
+                clock.text = shift.ClockText;
+                if (shift.IsRush) { clockTag.text = $"{shift.RushName} x{shift.rushPayMultiplier:0.#}"; clockTag.color = UIPalette.Orange; }
+                else if (shift.ClockFinished) { clockTag.text = "SHIFT OVER"; clockTag.color = UIPalette.Red; }
+                else { clockTag.text = $"ends {ShiftManager.FormatHour(shift.endHour)}"; clockTag.color = UIPalette.TextDim; }
+            }
+        }
+
+        void UpdateOrderCard()
+        {
+            var deliveries = DeliveryManager.Instance;
+            if (!deliveries) { orderCard.gameObject.SetActive(false); return; }
+
+            var shift = ShiftManager.Instance;
+            var state = deliveries.CurrentState;
+            bool active = deliveries.HasOrder;
+            activeGroup.SetActive(active);
+            pillGroup.SetActive(!active);
+
+            if (!active)
+            {
+                orderCard.sizeDelta = new Vector2(560f, 56f);
+                if (state == DeliveryManager.State.OrderOffered)
+                    pillText.text = UIFormat.Colored("NEW ORDER", UIPalette.Yellow) + "  on your phone     " +
+                                    UIFormat.Colored("E", UIPalette.Yellow) + " accept   " + UIFormat.Colored("Q", UIPalette.Yellow) + " decline";
+                else
+                    pillText.text = shift && !shift.AcceptingOrders ? "Shift over - no more orders" : "Waiting for orders...";
+                return;
+            }
+
+            var order = deliveries.CurrentOrder;
+            bool pickup = state == DeliveryManager.State.GoingToRestaurant;
+            orderCard.sizeDelta = new Vector2(560f, pickup ? 122f : 196f);
+            foodGroup.SetActive(!pickup);
+
+            orderStep.text = pickup ? "PICK UP" : "DELIVER";
+            orderStep.color = pickup ? UIPalette.Orange : UIPalette.Green;
+            float t = deliveries.TimeLeft;
+            orderTimer.text = t >= 0f ? UIFormat.Timer(t) : $"LATE {UIFormat.Timer(-t)}";
+            orderTimer.color = t < 20f ? UIPalette.Red : UIPalette.Text;
+            orderPlace.text = (pickup ? order.restaurant : order.customer).displayName;
+            orderInfo.text = $"{UIFormat.Distance(deliveries.DistanceToTarget)} away     Pay {UIFormat.Money(order.pay)}";
+
+            if (!pickup)
+            {
+                float heat = deliveries.FoodHeat, condition = 1f - deliveries.FoodDamage;
+                heatBar.Set(heat, UIPalette.HeatColor(heat));
+                heatValue.text = heat < 0.25f ? "cold" : heat < 0.5f ? "warm" : "hot";
+                conditionBar.Set(condition, UIPalette.ConditionColor(condition));
+                conditionValue.text = $"{condition * 100f:0}%";
+            }
+        }
+
+        void UpdateSpeedAndFuel()
+        {
+            if (scooter) speed.text = $"{scooter.SpeedKmh:0}";
+            if (!fuel) return;
+            Color c = fuel.IsEmpty ? UIPalette.Red : fuel.IsLow ? UIPalette.Orange : UIPalette.Green;
+            fuelBar.Set(fuel.Fuel01, c);
+            fuelValue.text = $"{fuel.Fuel01 * 100f:0}%";
+            if (fuel.IsEmpty) { fuelWarning.text = "OUT OF FUEL - push to a pump (blue on the map)"; fuelWarning.color = UIPalette.Red; }
+            else if (fuel.IsLow) { fuelWarning.text = "Low fuel - find a pump (blue on the map)"; fuelWarning.color = UIPalette.Orange; }
+            else fuelWarning.text = "";
+        }
+
+        void UpdatePromptAndToast()
+        {
+            var deliveries = DeliveryManager.Instance;
+            string p = null;
+            if (deliveries && deliveries.CurrentState != DeliveryManager.State.OrderOffered) p = deliveries.Prompt;
+            if (string.IsNullOrEmpty(p))
+            {
+                foreach (var station in FuelStation.All)
+                {
+                    if (station.Prompt == null) continue;
+                    p = station.Prompt;
+                    break;
+                }
+            }
+            promptBack.gameObject.SetActive(!string.IsNullOrEmpty(p));
+            promptText.text = p;
+
+            if (!deliveries) return;
+            if (deliveries.HasMessage)
+            {
+                if (deliveries.MessageId != lastMessageId)
+                {
+                    lastMessageId = deliveries.MessageId;
+                    toastText.text = deliveries.Message;
+                }
+                if (!toast.Visible) toast.Show(true);
+            }
+            else if (toast.Visible) toast.Show(false);
+        }
+    }
+}
