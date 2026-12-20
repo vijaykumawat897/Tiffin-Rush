@@ -322,7 +322,14 @@ namespace TiffinRush.UI
         public readonly UIScreen Screen;
         public readonly Selectable FirstButton;
         readonly TextMeshProUGUI title;
-        readonly TextMeshProUGUI[] values;
+        readonly TextMeshProUGUI[] values, labels;
+        // Count-up animation: each row slides in after the one before, numbers roll up to their value.
+        readonly System.Func<float, string>[] rowText = new System.Func<float, string>[Labels.Length];
+        float animTime = -1f;
+        const float RowDelay = 0.28f, CountTime = 0.7f;
+
+        /// <summary>True while rows are still rolling in.</summary>
+        public bool Animating => animTime >= 0f && animTime < RowDelay * Labels.Length + CountTime;
 
         static readonly string[] Labels =
             { "Deliveries", "Earned", "Fuel and repairs", "Take-home", "Average rating", "XP gained", "Level", "Wallet" };
@@ -337,12 +344,13 @@ namespace TiffinRush.UI
             sub.rectTransform.TopStrip(88f, 28f);
 
             values = new TextMeshProUGUI[Labels.Length];
+            labels = new TextMeshProUGUI[Labels.Length];
             for (int i = 0; i < Labels.Length; i++)
             {
                 float top = 136f + i * 46f;
                 if (i % 2 == 0)
                     UIFactory.Panel(card, "Stripe", UIPalette.Card, UIFactory.RoundedSmall).rectTransform.TopStrip(top - 4f, 44f, 40f, 40f);
-                var l = UIFactory.Text(card, Labels[i], Labels[i], 23f, UIPalette.TextDim);
+                var l = labels[i] = UIFactory.Text(card, Labels[i], Labels[i], 23f, UIPalette.TextDim);
                 l.rectTransform.TopStrip(top, 36f, 64f, 340f);
                 values[i] = UIFactory.Text(card, Labels[i] + " Value", "", 24f, UIPalette.Text, TextAlignmentOptions.Right, true);
                 values[i].rectTransform.TopStrip(top, 36f, 300f, 64f);
@@ -363,16 +371,46 @@ namespace TiffinRush.UI
             var s = shift.Stats;
             title.text = $"Shift {(profile ? profile.ShiftNumber : 1)} complete";
             float avg = s.deliveries > 0 ? s.starsTotal / (float)s.deliveries : 0f;
-            values[0].text = $"{s.deliveries}  <size=80%><color=#A8AFBD>({s.onTime} on time)</color></size>";
-            values[1].text = UIFormat.Money(s.earned);
-            values[2].text = UIFormat.Colored(UIFormat.Money(-s.fuelSpent), UIPalette.Red);
-            values[3].text = UIFormat.Colored(UIFormat.Money(s.earned - s.fuelSpent), UIPalette.Green);
-            values[4].text = s.deliveries > 0 ? $"{avg:0.0} / 5" : "-";
-            values[5].text = $"+{s.xpGained} XP";
-            values[6].text = !profile ? "-" : profile.Level > s.levelAtStart
+            int takeHome = s.earned - s.fuelSpent, wallet = profile ? profile.Money : 0;
+            int Roll(int value, float t) => Mathf.RoundToInt(value * t);
+            rowText[0] = t => $"{Roll(s.deliveries, t)}  <size=80%><color=#A8AFBD>({Roll(s.onTime, t)} on time)</color></size>";
+            rowText[1] = t => UIFormat.Money(Roll(s.earned, t));
+            rowText[2] = t => UIFormat.Colored(UIFormat.Money(-Roll(s.fuelSpent, t)), UIPalette.Red);
+            rowText[3] = t => UIFormat.Colored(UIFormat.Money(Roll(takeHome, t)), takeHome >= 0 ? UIPalette.Green : UIPalette.Red);
+            rowText[4] = t => s.deliveries > 0 ? $"{avg * t:0.0} / 5" : "-";
+            rowText[5] = t => $"+{Roll(s.xpGained, t)} XP";
+            rowText[6] = t => !profile ? "-" : profile.Level > s.levelAtStart && t >= 1f
                 ? UIFormat.Colored($"{s.levelAtStart} -> {profile.Level}  LEVEL UP!", UIPalette.Yellow)
-                : $"{profile.Level}";
-            values[7].text = profile ? UIFormat.Money(profile.Money) : "-";
+                : $"{(t >= 1f ? profile.Level : s.levelAtStart)}";
+            rowText[7] = t => profile ? UIFormat.Money(wallet - takeHome + Roll(takeHome, t)) : "-";
+            animTime = 0f;
+            Tick(0f);
+        }
+
+        /// <summary>Runs the roll-in animation (unscaled time: the game is paused here).</summary>
+        public void Tick(float deltaTime)
+        {
+            if (animTime < 0f) return;
+            animTime += deltaTime;
+            for (int i = 0; i < Labels.Length; i++)
+            {
+                if (rowText[i] == null) continue;
+                float local = animTime - i * RowDelay;
+                float fade = Mathf.Clamp01(local / 0.2f);
+                float count = Mathf.Clamp01(local / CountTime);
+                count = 1f - (1f - count) * (1f - count) * (1f - count); // ease out
+                labels[i].alpha = fade;
+                values[i].alpha = fade;
+                values[i].text = rowText[i](count);
+            }
+        }
+
+        /// <summary>Shows the final numbers at once (a click or key press while rolling).</summary>
+        public void Skip()
+        {
+            if (!Animating || animTime < 0.2f) return; // not the key press that ended the shift
+            animTime = RowDelay * Labels.Length + CountTime;
+            Tick(0f);
         }
     }
 }

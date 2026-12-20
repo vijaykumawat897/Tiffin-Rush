@@ -64,8 +64,9 @@ namespace TiffinRush.Tests
             Assert.AreEqual(GameState.Map, GameFlow.Instance.State);
             Assert.AreEqual(0f, Time.timeScale, "Time stops while the map is open");
             var places = ui.CityMap.Places;
-            Assert.AreEqual(8, places.Count, "4 restaurants, 3 pumps and the garage");
+            Assert.AreEqual(9, places.Count, "4 restaurants, 3 pumps, the garage and home");
             Assert.GreaterOrEqual(IndexOf(ui.CityMap, "Rush Garage"), 0);
+            Assert.GreaterOrEqual(IndexOf(ui.CityMap, "Home"), 0);
 
             GameFlow.Instance.CloseMap();
             yield return null;
@@ -107,7 +108,7 @@ namespace TiffinRush.Tests
         }
 
         [UnityTest]
-        public IEnumerator ClickingARoad_DropsAPin_RightClickClears()
+        public IEnumerator LongPressOnARoad_DropsAPin_StartNavigationRoutes_ClearRemoves()
         {
             yield return Load();
             var ui = GameUI.Instance;
@@ -117,13 +118,54 @@ namespace TiffinRush.Tests
 
             // A road crossing in the middle of town (roads run every 50 m from -25).
             Vector2 local = ui.CityMap.ToMap(new Vector3(125f, 0f, 125f));
-            ui.CityMap.ClickMap(local + new Vector2(3f, -2f), PointerEventData.InputButton.Left);
+            ui.CityMap.DropPin(local + new Vector2(3f, -2f));
+            Assert.IsTrue(ui.CityMap.HasPendingPin, "A long press drops a pin");
+            Assert.IsFalse(gps.HasWaypoint, "...but does not navigate until asked");
+            Assert.Less(Vector3.Distance(ui.CityMap.PendingPinPosition, new Vector3(125f, 0f, 125f)), 6f, "Snapped onto the road");
+
+            ui.CityMap.StartNavigation();
             Assert.IsTrue(gps.HasWaypoint);
             Assert.AreEqual("Pinned spot", gps.WaypointName);
-            Assert.Less(Vector3.Distance(gps.WaypointPosition, new Vector3(125f, 0f, 125f)), 6f, "Snapped onto the road");
+            Assert.IsTrue(gps.HasRoute, "The path to the pin is shown");
 
-            ui.CityMap.ClickMap(local, PointerEventData.InputButton.Right);
+            ui.CityMap.ClearRoute();
             Assert.IsFalse(gps.HasWaypoint);
+            Assert.IsFalse(ui.CityMap.HasPendingPin);
+        }
+
+        [UnityTest]
+        public IEnumerator Map_OpensZoomedOnRider_ZoomsWithinLimits_PansAndRecenters()
+        {
+            yield return Load();
+            var map = GameUI.Instance.CityMap;
+            var scooter = Object.FindFirstObjectByType<ScooterController>();
+            GameFlow.Instance.OpenMap();
+            yield return null;
+
+            Assert.IsTrue(map.IsDefaultView, "Opens on the default view");
+            Assert.AreEqual(Mathf.Min(CityMapView.DefaultHalf, map.MaxHalf), map.ViewHalf, 0.01f);
+            Vector2 rider = map.ToMap(scooter.transform.position);
+            Assert.Less(Mathf.Max(Mathf.Abs(rider.x), Mathf.Abs(rider.y)), CityMapView.MapSize * 0.5f, "Rider is on screen");
+
+            for (int i = 0; i < 30; i++) map.ZoomBy(1f, Vector2.zero);
+            Assert.AreEqual(CityMapView.MinHalf, map.ViewHalf, 0.01f, "Zoom in stops at the limit");
+            Assert.IsFalse(map.IsDefaultView);
+            for (int i = 0; i < 30; i++) map.ZoomBy(-1f, Vector2.zero);
+            Assert.AreEqual(map.MaxHalf, map.ViewHalf, 0.01f, "Zoom out stops at the whole city");
+
+            map.ResetView();
+            Vector3 before = map.ViewCenter;
+            map.PanBy(new Vector2(-100f, 0f));
+            Assert.Greater(map.ViewCenter.x, before.x, "Dragging left moves the view east");
+
+            // Zooming keeps the point under the cursor in place.
+            Vector2 cursor = new Vector2(120f, -80f);
+            Vector3 under = map.FromMap(cursor);
+            map.ZoomBy(1f, cursor);
+            Assert.Less(Vector3.Distance(map.FromMap(cursor), under), 0.5f);
+
+            map.ResetView();
+            Assert.IsTrue(map.IsDefaultView, "Recenter goes back to the rider");
         }
 
         [UnityTest]

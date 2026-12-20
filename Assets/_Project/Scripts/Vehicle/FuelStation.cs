@@ -38,13 +38,14 @@ namespace TiffinRush.Vehicle
             {
                 if (!PlayerInside || !fuel) return null;
                 bool ev = fuel.IsElectric;
-                if (Refuelling) return $"{(ev ? "Charging" : "Refuelling")}...  {fuel.Fuel01 * 100f:0}%   (E to stop)";
+                if (Refuelling) return $"{(ev ? "Charging" : "Refuelling")}...  {fuel.Amount:0.00} / {fuel.capacity:0.##} {fuel.Unit}   (E to stop)";
                 if (fuel.Fuel01 >= 0.995f) return ev ? "Battery is full" : "Tank is full";
                 if (scooter.SpeedKmh > maxSpeedKmh) return ev ? "Stop to charge" : "Stop to refuel";
                 int fillCost = fuel.CostFor(1f - fuel.Fuel01);
+                string rate = $"{UIMoney(Mathf.RoundToInt(fuel.PricePerUnit))}/{fuel.Unit}";
                 return ev
-                    ? $"Press E / (A) to charge   (full charge {UIMoney(fillCost)})"
-                    : $"Press E / (A) to refuel   (full tank {UIMoney(fillCost)})";
+                    ? $"Press E / (A) to charge   ({rate}, full charge {UIMoney(fillCost)})"
+                    : $"Press E / (A) to refuel   ({rate}, fill up {UIMoney(fillCost)})";
             }
         }
 

@@ -119,114 +119,63 @@ namespace TiffinRush.EditorTools
             Box("Wall N", town, new Vector3(size / 2f, wallH / 2f, size + 0.5f), new Vector3(size + 2f, wallH, 1f), concrete);
             SetStaticRecursive(town.gameObject);
 
-            // ---- spawn: at the kerb of the main road nearest the middle of town (out of the traffic lane)
-            Vector2 middle = new Vector2(size / 2f, size / 2f);
-            int spawnEdge = -1;
-            float best = float.MaxValue;
-            for (int e = 0; e < layout.File.edges.Length; e++)
-            {
-                if (!layout.IsWide(e) || layout.EdgeLength(e) < 40f) continue;
-                var ed = layout.File.edges[e];
-                float d = Vector2.Distance((layout.Nodes[ed.a] + layout.Nodes[ed.b]) / 2f, middle);
-                if (d < best) { best = d; spawnEdge = e; }
-            }
-            if (spawnEdge < 0) spawnEdge = 0;
-            var se = layout.File.edges[spawnEdge];
-            Vector2 sa = layout.Nodes[se.a], sb = layout.Nodes[se.b], sdir = (sb - sa).normalized;
-            Vector2 spawn2 = (sa + sb) / 2f + new Vector2(-sdir.y, sdir.x) * (se.width * 0.5f - 1f);
-            var spawn = new Vector3(spawn2.x, 0.05f, spawn2.y);
-            var spawnRot = Quaternion.LookRotation(new Vector3(sdir.x, 0f, sdir.y));
+            // ---- landmarks: chosen once, then read back from Cities/<name>.places.json in every build
+            var places = LoadPlaces(cityPath) ?? ChoosePlaces(layout, size, restaurantNames);
+            if (LoadPlaces(cityPath) == null) SavePlaces(cityPath, places);
 
-            // ---- places by the road
             var keepClear = new List<Vector3>();
-            var used = new List<Vector3>();
-            bool FarFrom(Vector3 p, float distance) => !used.Exists(u => Vector3.Distance(u, p) < distance);
             void Reserve(RoadSpot s, float forward, float radius)
             {
                 Vector3 c = s.At(s.halfWidth + forward);
                 keepClear.Add(new Vector3(c.x, c.z, radius));
             }
-            List<RoadSpot> Shuffled(List<RoadSpot> list)
-            {
-                for (int i = list.Count - 1; i > 0; i--) { int j = rng.Next(i + 1); (list[i], list[j]) = (list[j], list[i]); }
-                return list;
-            }
-            float SpotIn(RoadSpot s) => s.halfWidth - 1f; // the point (and its trigger) sits at the road's edge
+            Vector3 SpotPos(RoadSpot s) => s.At(s.halfWidth - 1f); // the point (and its trigger) sits at the road's edge
 
-            // Garage: the nearest roomy spot to the start, so new riders find it.
-            var garageSpots = layout.Spots(4f, 13f, 7f);
-            garageSpots.Sort((x, y) => Vector3.Distance(x.At(0f), spawn).CompareTo(Vector3.Distance(y.At(0f), spawn)));
-            foreach (var s in garageSpots)
+            // Home: every shift starts here.
+            var homeSpot = places.home.ToSpot();
+            BuildHomeAt(SpotPos(homeSpot), homeSpot.Facing, withHouse: true);
+            Reserve(homeSpot, 6f, 7f);
+            HomeSpawn(homeSpot, out var spawn, out var spawnRot);
+
+            if (places.garage != null)
             {
-                if (Vector3.Distance(s.At(0f), spawn) < 15f) continue;
-                var pos = s.At(SpotIn(s));
-                BuildGarageAt(pos, s.Facing);
-                Reserve(s, 5f, 10f);
-                used.Add(pos);
-                break;
+                var g = places.garage.ToSpot();
+                BuildGarageAt(SpotPos(g), g.Facing);
+                Reserve(g, 5f, 10f);
             }
 
             var pointsParent = new GameObject("Delivery Points").transform;
             var orange = Mat("Beacon Restaurant", new Color(1f, 0.55f, 0.1f), unlit: true);
             var green = Mat("Beacon Customer", new Color(0.25f, 0.95f, 0.45f), unlit: true);
-
-            // Restaurants: main roads first, spread out.
-            var restaurantSpots = Shuffled(layout.Spots(6f, 6f, 3.5f, layout.IsWide));
-            restaurantSpots.AddRange(Shuffled(layout.Spots(6f, 6f, 3.5f, e => !layout.IsWide(e))));
             int placed = 0;
-            foreach (float spacing in new[] { 220f, 150f, 90f })
-            foreach (var s in restaurantSpots)
+            foreach (var r in places.restaurants)
             {
-                if (placed >= restaurantNames.Length) break;
-                var pos = s.At(SpotIn(s));
-                if (!FarFrom(pos, spacing)) continue;
-                var point = MakePoint(pointsParent, DeliveryPointKind.Restaurant, restaurantNames[placed], pos, s.Facing, orange);
-                BuildRestaurantSign(point.transform, restaurantNames[placed], 0);
+                var s = r.spot.ToSpot();
+                var point = MakePoint(pointsParent, DeliveryPointKind.Restaurant, r.name, SpotPos(s), s.Facing, orange);
+                BuildRestaurantSign(point.transform, r.name, 0);
                 Reserve(s, 2.5f, 4.5f);
-                used.Add(pos);
                 placed++;
             }
 
-            // Fuel stations: three, far apart, named for the part of town they are in.
             var fuelParent = new GameObject("Fuel Stations").transform;
-            var fuelSpots = Shuffled(layout.Spots(5f, 10f, 6f, layout.IsWide));
-            fuelSpots.AddRange(Shuffled(layout.Spots(5f, 10f, 6f, e => !layout.IsWide(e))));
-            string[] brands = { "Sunrise Fuels", "City Petrol", "Sunrise Fuels" };
-            var fuelNames = new HashSet<string>();
             int pumps = 0;
-            foreach (float spacing in new[] { 380f, 260f, 150f })
-            foreach (var s in fuelSpots)
+            foreach (var p in places.pumps)
             {
-                if (pumps >= brands.Length) break;
-                var pos = s.At(SpotIn(s));
-                if (!FarFrom(pos, 40f)) continue;
-                bool farFromPumps = true;
-                foreach (Transform other in fuelParent)
-                    if (Vector3.Distance(other.position, pos) < spacing) farFromPumps = false;
-                if (!farFromPumps) continue;
-                string name = $"{brands[pumps]} {Quarter(pos, size)}";
-                if (!fuelNames.Add(name)) continue;
-                BuildFuelStationAt(fuelParent, pos, s.Facing, name);
+                var s = p.spot.ToSpot();
+                BuildFuelStationAt(fuelParent, SpotPos(s), s.Facing, p.name);
                 Reserve(s, 3f, 8.5f);
-                used.Add(pos);
                 pumps++;
             }
 
-            // Customers: homes and offices down the colony lanes.
-            var customerSpots = Shuffled(layout.Spots(7f, 4f, 2f, e => !layout.IsWide(e)));
             int customers = 0;
-            const int customerCount = 40;
-            foreach (var s in customerSpots)
+            foreach (var c in places.customers)
             {
-                if (customers >= customerCount) break;
-                var pos = s.At(SpotIn(s));
-                if (!FarFrom(pos, 30f)) continue;
-                MakePoint(pointsParent, DeliveryPointKind.Customer, JaipurAddress(), pos, s.Facing, green);
-                used.Add(pos);
+                var s = c.spot.ToSpot();
+                MakePoint(pointsParent, DeliveryPointKind.Customer, c.name, SpotPos(s), s.Facing, green);
                 customers++;
             }
 
-            BuildParkedCarsAlongRoads(town, layout, used, spawn);
+            BuildParkedCars(town, places.parked);
 
             // ---- the generator that fills in roads and buildings at load time
             var generator = town.gameObject.AddComponent<CityGenerator>();
@@ -259,6 +208,118 @@ namespace TiffinRush.EditorTools
             Debug.Log($"[TiffinRush] {layout.File.name} scene built: {scenePath} ({placed} restaurants, {pumps} pumps, {customers} customers).");
         }
 
+        /// <summary>
+        /// First build of a city: picks the roadside spots for every landmark (same rules and
+        /// random order as before, so the city keeps the layout riders already know).
+        /// </summary>
+        static CityPlaces ChoosePlaces(CityLayout layout, float size, string[] restaurantNames)
+        {
+            var places = new CityPlaces();
+            // The old start point: at the kerb of the main road nearest the middle of town.
+            Vector2 middle = new Vector2(size / 2f, size / 2f);
+            int spawnEdge = -1;
+            float best = float.MaxValue;
+            for (int e = 0; e < layout.File.edges.Length; e++)
+            {
+                if (!layout.IsWide(e) || layout.EdgeLength(e) < 40f) continue;
+                var ed = layout.File.edges[e];
+                float d = Vector2.Distance((layout.Nodes[ed.a] + layout.Nodes[ed.b]) / 2f, middle);
+                if (d < best) { best = d; spawnEdge = e; }
+            }
+            if (spawnEdge < 0) spawnEdge = 0;
+            var se = layout.File.edges[spawnEdge];
+            Vector2 sa = layout.Nodes[se.a], sb = layout.Nodes[se.b], sdir = (sb - sa).normalized;
+            Vector2 spawn2 = (sa + sb) / 2f + new Vector2(-sdir.y, sdir.x) * (se.width * 0.5f - 1f);
+            var spawn = new Vector3(spawn2.x, 0.05f, spawn2.y);
+
+            var used = new List<Vector3>();
+            bool FarFrom(Vector3 p, float distance) => !used.Exists(u => Vector3.Distance(u, p) < distance);
+            List<RoadSpot> Shuffled(List<RoadSpot> list)
+            {
+                for (int i = list.Count - 1; i > 0; i--) { int j = rng.Next(i + 1); (list[i], list[j]) = (list[j], list[i]); }
+                return list;
+            }
+            Vector3 SpotPos(RoadSpot s) => s.At(s.halfWidth - 1f);
+
+            // Garage: the nearest roomy spot to the start, so new riders find it.
+            var garageSpots = layout.Spots(4f, 13f, 7f);
+            garageSpots.Sort((x, y) => Vector3.Distance(x.At(0f), spawn).CompareTo(Vector3.Distance(y.At(0f), spawn)));
+            foreach (var s in garageSpots)
+            {
+                if (Vector3.Distance(s.At(0f), spawn) < 15f) continue;
+                places.garage = PlaceSpot.From(s);
+                used.Add(SpotPos(s));
+                break;
+            }
+
+            // Restaurants: main roads first, spread out.
+            var restaurants = new List<NamedSpot>();
+            var restaurantSpots = Shuffled(layout.Spots(6f, 6f, 3.5f, layout.IsWide));
+            restaurantSpots.AddRange(Shuffled(layout.Spots(6f, 6f, 3.5f, e => !layout.IsWide(e))));
+            foreach (float spacing in new[] { 220f, 150f, 90f })
+            foreach (var s in restaurantSpots)
+            {
+                if (restaurants.Count >= restaurantNames.Length) break;
+                var pos = SpotPos(s);
+                if (!FarFrom(pos, spacing)) continue;
+                restaurants.Add(new NamedSpot { name = restaurantNames[restaurants.Count], spot = PlaceSpot.From(s) });
+                used.Add(pos);
+            }
+            places.restaurants = restaurants.ToArray();
+
+            // Fuel stations: three, far apart, named for the part of town they are in.
+            var pumps = new List<NamedSpot>();
+            var pumpPositions = new List<Vector3>();
+            var fuelSpots = Shuffled(layout.Spots(5f, 10f, 6f, layout.IsWide));
+            fuelSpots.AddRange(Shuffled(layout.Spots(5f, 10f, 6f, e => !layout.IsWide(e))));
+            string[] brands = { "Sunrise Fuels", "City Petrol", "Sunrise Fuels" };
+            var fuelNames = new HashSet<string>();
+            foreach (float spacing in new[] { 380f, 260f, 150f })
+            foreach (var s in fuelSpots)
+            {
+                if (pumps.Count >= brands.Length) break;
+                var pos = SpotPos(s);
+                if (!FarFrom(pos, 40f)) continue;
+                if (pumpPositions.Exists(o => Vector3.Distance(o, pos) < spacing)) continue;
+                string name = $"{brands[pumps.Count]} {Quarter(pos, size)}";
+                if (!fuelNames.Add(name)) continue;
+                pumps.Add(new NamedSpot { name = name, spot = PlaceSpot.From(s) });
+                pumpPositions.Add(pos);
+                used.Add(pos);
+            }
+            places.pumps = pumps.ToArray();
+
+            // Customers: homes and offices down the colony lanes.
+            var customers = new List<NamedSpot>();
+            var customerSpots = Shuffled(layout.Spots(7f, 4f, 2f, e => !layout.IsWide(e)));
+            const int customerCount = 40;
+            foreach (var s in customerSpots)
+            {
+                if (customers.Count >= customerCount) break;
+                var pos = SpotPos(s);
+                if (!FarFrom(pos, 30f)) continue;
+                customers.Add(new NamedSpot { name = JaipurAddress(), spot = PlaceSpot.From(s) });
+                used.Add(pos);
+            }
+            places.customers = customers.ToArray();
+
+            // Home: a house down a colony lane near the old start point, with room for the house.
+            var homeSpots = layout.Spots(8f, 12f, 4.5f, e => !layout.IsWide(e));
+            homeSpots.Sort((x, y) => Vector3.Distance(x.At(0f), spawn).CompareTo(Vector3.Distance(y.At(0f), spawn)));
+            foreach (var s in homeSpots)
+            {
+                if (!FarFrom(SpotPos(s), 25f)) continue;
+                places.home = PlaceSpot.From(s);
+                used.Add(SpotPos(s));
+                break;
+            }
+            if (places.home == null) places.home = PlaceSpot.From(layout.Spots(4f, 1f, 1f)[0]);
+
+            HomeSpawn(places.home.ToSpot(), out var homeSpawn, out _);
+            places.parked = ChooseParkedCars(layout, used, homeSpawn).ToArray();
+            return places;
+        }
+
         static string Quarter(Vector3 p, float size)
         {
             float dx = p.x - size / 2f, dz = p.z - size / 2f;
@@ -275,43 +336,6 @@ namespace TiffinRush.EditorTools
                 1 => $"Plot {rng.Next(1, 120)}-{(char)('A' + rng.Next(4))}, {colony}",
                 _ => $"Flat {rng.Next(1, 9)}0{rng.Next(1, 6)}, {JaipurApartments[rng.Next(JaipurApartments.Length)]}"
             };
-        }
-
-        /// <summary>Cars parked on the footpath edge, as they are in most Indian colonies (never in a lane).</summary>
-        static void BuildParkedCarsAlongRoads(Transform town, CityLayout layout, List<Vector3> avoid, Vector3 spawn)
-        {
-            Color[] colors =
-            {
-                new Color(0.9f, 0.9f, 0.9f), new Color(0.15f, 0.15f, 0.18f), new Color(0.7f, 0.1f, 0.1f),
-                new Color(0.2f, 0.35f, 0.7f), new Color(0.75f, 0.75f, 0.78f), new Color(0.95f, 0.8f, 0.1f)
-            };
-            var glass = Mat("Car Glass", new Color(0.25f, 0.32f, 0.38f), smoothness: 0.8f);
-            var parent = new GameObject("Parked Cars").transform;
-            parent.SetParent(town, false);
-            var spots = layout.Spots(9f, 1f, 3f);
-            for (int i = spots.Count - 1; i > 0; i--) { int j = rng.Next(i + 1); (spots[i], spots[j]) = (spots[j], spots[i]); }
-            var taken = new List<Vector3>(avoid);
-            int placed = 0;
-            foreach (var s in spots)
-            {
-                if (placed >= 70) break;
-                var pos = s.At(s.halfWidth + 1.1f);
-                var flat = new Vector2(pos.x, pos.z);
-                if (layout.RoadClearance(flat) < 0.9f) continue; // no other road under the car
-                if (taken.Exists(a => Vector3.Distance(a, pos) < 9f)) continue;
-                if (Vector3.Distance(pos, spawn) < 15f) continue;
-                taken.Add(pos);
-
-                var car = new GameObject("Parked Car").transform;
-                car.SetParent(parent, false);
-                car.SetPositionAndRotation(pos, Quaternion.LookRotation(new Vector3(s.along.x, 0f, s.along.y)));
-                int c = rng.Next(colors.Length);
-                var paint = Mat($"Car Paint {c}", colors[c], smoothness: 0.6f);
-                Box("Body", car, new Vector3(0f, 0.65f, 0f), new Vector3(1.8f, 0.8f, 4.2f), paint);
-                Box("Cabin", car, new Vector3(0f, 1.35f, -0.2f), new Vector3(1.6f, 0.6f, 2.2f), glass, collider: false);
-                SetLayerRecursive(car.gameObject, VehiclesLayer);
-                placed++;
-            }
         }
     }
 }

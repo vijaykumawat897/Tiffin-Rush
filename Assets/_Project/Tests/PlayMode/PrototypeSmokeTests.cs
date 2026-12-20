@@ -141,21 +141,47 @@ namespace TiffinRush.Tests
 
             fuel.AddFuel(0.5f);
             Assert.IsTrue(scooter.HasPower, "Refuelling restores power");
-            Assert.AreEqual(50, fuel.CostFor(0.5f));
+            Assert.AreEqual(53, fuel.CostFor(0.5f), "Half a litre at Rs 105/L, rounded up");
         }
 
         [UnityTest]
-        public IEnumerator Shift_Ends_ShowsSummary_ThenNextShiftStarts()
+        public IEnumerator Shift_Ends_RideHome_ShowsSummary_ThenNextShiftStartsAtHome()
         {
             yield return LoadScene();
             var shift = ShiftManager.Instance;
             var scooter = Object.FindFirstObjectByType<ScooterController>();
+            var home = HomeZone.Instance;
+            Assert.IsNotNull(home, "The town has a home");
+            Vector3 start = scooter.transform.position;
             shift.gameMinutesPerRealSecond = 100000f; // finish the day almost instantly
             yield return null;
             yield return null;
 
             Assert.IsTrue(shift.ClockFinished);
-            Assert.IsTrue(shift.SummaryVisible, "Summary should show when the day ends with no order in progress");
+            Assert.IsFalse(shift.SummaryVisible, "The day ends at home, not on the spot");
+            Assert.IsTrue(shift.GoingHome);
+            Assert.IsFalse(shift.AcceptingOrders, "Restaurants are closed");
+            Assert.AreEqual(shift.endHour, shift.Hour, 0.001f, "The clock stops");
+            Assert.IsTrue(GpsNavigator.Instance.HasWaypoint, "The GPS points home");
+            Assert.AreEqual("Home", GpsNavigator.Instance.WaypointName);
+            Assert.IsTrue(home.beacon.activeSelf, "The home marker lights up");
+
+            // Ride somewhere else, then home, and park.
+            var rb = scooter.GetComponent<Rigidbody>();
+            rb.position = start + new Vector3(0f, 0f, 120f);
+            scooter.transform.position = rb.position;
+            yield return new WaitForSeconds(0.2f);
+            Vector3 park = home.transform.position + Vector3.up * 0.05f;
+            rb.position = park;
+            rb.linearVelocity = Vector3.zero;
+            scooter.transform.position = park;
+            yield return new WaitForSeconds(0.3f);
+            Assert.IsTrue(home.PlayerInside);
+            StringAssert.Contains("end your shift", home.Prompt);
+            shift.FinishAtHome(); // what E does here
+            yield return null;
+
+            Assert.IsTrue(shift.SummaryVisible, "Parking at home ends the day");
             Assert.IsFalse(scooter.InputEnabled, "Riding is paused on the summary screen");
             Assert.IsTrue(File.Exists(SaveSystem.SavePath), "Progress is saved at the end of a shift");
             Assert.AreEqual(GameState.ShiftSummary, GameFlow.Instance.State);
@@ -167,6 +193,7 @@ namespace TiffinRush.Tests
             Assert.IsTrue(scooter.InputEnabled);
             Assert.AreEqual(shift.startHour, shift.Hour, 0.01f);
             Assert.AreEqual(2, RiderProfile.Instance.ShiftNumber);
+            Assert.Less(Vector3.Distance(scooter.transform.position, start), 0.5f, "The next shift starts at home");
         }
 
         [UnityTest]

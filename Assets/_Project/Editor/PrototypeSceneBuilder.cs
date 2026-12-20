@@ -112,6 +112,8 @@ namespace TiffinRush.EditorTools
             BuildParkedCars(town, points);
 
             float center = (TownMin + TownMax) / 2f;
+            // Home: a marker at the kerb by the start point (the town's ring road has no plots outside it).
+            BuildHomeAt(new Vector3(-Pitch / 2f - RoadWidth / 2f + 1f, 0f, 0f), Quaternion.LookRotation(Vector3.left), withHouse: false);
             BuildPlayerAndSystems(new Vector3(-Pitch / 2f, 0.05f, 0f), Quaternion.identity,
                 new Vector3(center, 0f, center), (TownMax - TownMin) * 0.62f, 80f);
 

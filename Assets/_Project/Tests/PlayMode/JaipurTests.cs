@@ -67,6 +67,15 @@ namespace TiffinRush.Tests
             Assert.GreaterOrEqual(customers, 30);
             Assert.AreEqual(3, FuelStation.All.Count);
             Assert.IsNotNull(GarageZone.Instance);
+            Assert.IsNotNull(HomeZone.Instance, "The rider has a home");
+            var scooter = Object.FindFirstObjectByType<ScooterController>();
+            Assert.Less(Vector3.Distance(scooter.transform.position, HomeZone.Instance.transform.position), 8f, "Shifts start at home");
+
+            // The landmarks stand where the saved places file says, so every build is the same city.
+            var file = System.IO.File.ReadAllText("Assets/_Project/Cities/Jaipur.places.json");
+            foreach (var p in points)
+                if (p.kind == DeliveryPointKind.Restaurant)
+                    StringAssert.Contains($"\"name\": \"{p.displayName}\"", file, $"{p.displayName} comes from the places file");
         }
 
         [UnityTest]
@@ -83,6 +92,7 @@ namespace TiffinRush.Tests
             foreach (var p in Object.FindObjectsByType<DeliveryPoint>(FindObjectsSortMode.None)) places.Add((p.displayName, p.transform));
             foreach (var f in FuelStation.All) places.Add((f.displayName, f.transform));
             places.Add(("Rush Garage", GarageZone.Instance.transform));
+            places.Add(("Home", HomeZone.Instance.transform));
 
             var route = new List<Vector3>();
             foreach (var (name, t) in places)
@@ -90,7 +100,7 @@ namespace TiffinRush.Tests
                 RoutePlanner.NearestOnGraph(roads.nodes, roads.edges, t.position, out int edge, out Vector3 onRoad);
                 float reach = Mathf.Max(6f, roads.WidthOf(edge) * 0.5f + 3f); // from the centre line to the footpath's edge
                 Assert.Less(Vector3.Distance(onRoad, t.position), reach, $"{name} is by a road");
-                Assert.Greater(roads.Plan(start, t.position, route), 0f, $"{name} can be reached from the start");
+                Assert.GreaterOrEqual(roads.Plan(start, t.position, route), 0f, $"{name} can be reached from the start");
                 Assert.IsFalse(HitsBuilding(t.position + Vector3.up, new Vector3(1.5f, 0.8f, 1.5f), t.rotation), $"{name} is not inside a building");
             }
         }
@@ -304,8 +314,26 @@ namespace TiffinRush.Tests
 
             GameFlow.Instance.OpenMap();
             yield return new WaitForSecondsRealtime(0.4f);
-            UIScreenshotTests.Capture(ui, cam, "jaipur_city_map.png");
+            UIScreenshotTests.Capture(ui, cam, "jaipur_city_map.png"); // default: zoomed on the rider
+            var map = ui.CityMap;
+            map.DropPin(map.ToMap(map.Places[0].position)); // long press on the first restaurant
+            yield return new WaitForSecondsRealtime(0.2f);
+            UIScreenshotTests.Capture(ui, cam, "jaipur_city_map_pin.png");
+            map.StartNavigation();
+            for (int i = 0; i < 12; i++) map.ZoomBy(-1f, Vector2.zero);
+            yield return new WaitForSecondsRealtime(0.3f);
+            UIScreenshotTests.Capture(ui, cam, "jaipur_city_map_full.png");
+            map.ClearRoute();
             GameFlow.Instance.CloseMap();
+            yield return null;
+
+            // Front of the house at the start of the shift.
+            var home = HomeZone.Instance.transform;
+            var shotCam = new GameObject("Home Shot").AddComponent<Camera>();
+            shotCam.transform.position = home.position - home.forward * 9f + Vector3.up * 3.5f;
+            shotCam.transform.LookAt(home.position + home.forward * 5f + Vector3.up * 2f);
+            UIScreenshotTests.Capture(ui, shotCam, "jaipur_home.png");
+            Object.Destroy(shotCam.gameObject);
             GameSettings.City = "rushtown";
         }
     }

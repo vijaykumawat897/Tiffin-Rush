@@ -141,6 +141,11 @@ namespace TiffinRush.UI
             Phone.Tick(playing);
             if (state == GameState.Garage) Garage.Tick();
             if (state == GameState.Map) CityMap.Tick();
+            if (state == GameState.ShiftSummary)
+            {
+                Summary.Tick(Time.unscaledDeltaTime);
+                if (Summary.Animating && GameInput.InteractPressed) Summary.Skip();
+            }
 
             // Keep a selection in menus for keyboard and gamepad users (mouse clicks on empty space clear it).
             if (!playing && EventSystem.current && !EventSystem.current.currentSelectedGameObject && AnyNavigationInput())

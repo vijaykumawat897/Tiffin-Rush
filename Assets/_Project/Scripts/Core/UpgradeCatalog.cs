@@ -152,16 +152,38 @@ namespace TiffinRush.Core
 
         static float TankFactor(int tank) => Step(TankFactors, tank);
 
-        public static float RangeKm(int tank, bool electric) => (electric ? 9f : 6f) * TankFactor(tank);
+        // Fuel is in real units so riders can relate: petrol in litres, charge in kWh.
+        // Distances in the game city are short, so a 1 litre tank is plenty for a shift or two.
+        public const float PetrolKmPerLitre = 10f;
+        public const float PetrolTankLitres = 1f;
+        public const float PetrolPricePerLitre = 105f;   // about the pump price in Jaipur
+        public const float ElectricKmPerKwh = 6f;
+        public const float ElectricBatteryKwh = 2f;
+        public const float ElectricPricePerKwh = 20f;    // public charger rate
 
-        /// <summary>Price of a full tank (or full charge): same cost per km whatever the tank size.</summary>
+        /// <summary>"L" for petrol, "kWh" for the battery.</summary>
+        public static string EnergyUnit(bool electric) => electric ? "kWh" : "L";
+
+        /// <summary>Tank size in litres, or battery size in kWh.</summary>
+        public static float TankCapacity(int tank, bool electric) =>
+            (electric ? ElectricBatteryKwh : PetrolTankLitres) * TankFactor(tank);
+
+        /// <summary>Kilometres per litre (or per kWh) at normal riding.</summary>
+        public static float Efficiency(bool electric) => electric ? ElectricKmPerKwh : PetrolKmPerLitre;
+
+        /// <summary>Price of one litre (or one kWh).</summary>
+        public static float PricePerUnit(bool electric) => electric ? ElectricPricePerKwh : PetrolPricePerLitre;
+
+        public static float RangeKm(int tank, bool electric) => TankCapacity(tank, electric) * Efficiency(electric);
+
+        /// <summary>Price of filling an empty tank (or full charge).</summary>
         public static int FullTankPrice(int tank, bool electric) =>
-            Mathf.RoundToInt((electric ? 45f : 100f) * TankFactor(tank));
+            Mathf.RoundToInt(TankCapacity(tank, electric) * PricePerUnit(electric));
 
         // ------------------------------------------------------------------ Condition and repairs
 
         /// <summary>Scooter wear from one crash at this impact speed (m/s).</summary>
-        public static float ConditionLoss(float impactSpeed) => Mathf.Clamp(impactSpeed / 30f, 0.04f, 0.25f);
+        public static float ConditionLoss(float impactSpeed) => Mathf.Clamp(impactSpeed / 30f, 0.04f, 0.25f) * 0.8f;
 
         /// <summary>Below this condition the scooter loses top speed.</summary>
         public const float WornCondition = 0.6f;

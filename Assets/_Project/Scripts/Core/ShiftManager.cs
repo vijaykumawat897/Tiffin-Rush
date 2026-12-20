@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 using TiffinRush.Delivery;
+using TiffinRush.Routing;
 using TiffinRush.Vehicle;
 
 namespace TiffinRush.Core
@@ -8,8 +9,9 @@ namespace TiffinRush.Core
     /// <summary>
     /// The working day. An in-game clock runs from 11:00 to 22:00 (about 22 real minutes).
     /// Lunch and dinner rush hours pay more and bring orders faster. The sun moves and the
-    /// light warms through the evening. When the shift ends, no new orders come; once the
-    /// current order is done, the end-of-shift summary is shown and progress is saved.
+    /// light warms through the evening. When the shift ends, the clock stops and the
+    /// restaurants close (no new orders); the rider finishes any order in hand, then rides
+    /// home and parks there to see the end-of-shift summary. Every shift starts at home.
     /// </summary>
     public class ShiftManager : MonoBehaviour
     {
@@ -47,6 +49,9 @@ namespace TiffinRush.Core
         public float PayMultiplier => IsRush ? rushPayMultiplier : 1f;
         public bool ClockFinished => Hour >= endHour;
         public bool AcceptingOrders => !ClockFinished && !SummaryVisible;
+        /// <summary>Shift is over and no order is in hand: ride home to end the day.</summary>
+        public bool GoingHome => ClockFinished && !SummaryVisible && HomeZone.Instance &&
+                                 !(DeliveryManager.Instance && DeliveryManager.Instance.HasOrder);
         public bool SummaryVisible { get; private set; }
         public ShiftStats Stats => stats;
         public string ClockText => FormatHour(Hour);
@@ -63,7 +68,7 @@ namespace TiffinRush.Core
         public readonly List<DeliveryRecord> History = new List<DeliveryRecord>();
 
         ShiftStats stats;
-        bool warnedShiftOver;
+        bool warnedShiftOver, toldGoHome;
         Light sun;
         Color baseAmbientSky, baseAmbientEquator, baseAmbientGround;
         float baseSunIntensity;
@@ -93,6 +98,7 @@ namespace TiffinRush.Core
             Hour = startHour;
             stats = new ShiftStats { levelAtStart = RiderProfile.Instance ? RiderProfile.Instance.Level : 1 };
             warnedShiftOver = false;
+            toldGoHome = false;
             SummaryVisible = false;
             History.Clear();
             UpdateLighting();
@@ -116,10 +122,18 @@ namespace TiffinRush.Core
                 bool busy = deliveries && deliveries.HasOrder;
                 if (busy && !warnedShiftOver)
                 {
-                    Announce("Shift over! Finish your current delivery.", 4f);
+                    Announce("Shift over! Restaurants are closed. Finish this delivery, then ride home.", 5f);
                     warnedShiftOver = true;
                 }
-                if (!busy) EndShift();
+                if (busy) return;
+                var home = HomeZone.Instance;
+                if (!home) { EndShift(); return; } // a city without a home: end right away
+                if (!toldGoHome)
+                {
+                    toldGoHome = true;
+                    Announce("Shift over! Restaurants are closed. Ride home to end your day (pumps are still open).", 6f);
+                    if (GpsNavigator.Instance) GpsNavigator.Instance.SetWaypoint(home.transform.position, home.displayName);
+                }
             }
         }
 
@@ -142,6 +156,14 @@ namespace TiffinRush.Core
             EndShift();
         }
 
+        /// <summary>The rider parked at home after the shift: end the day.</summary>
+        public void FinishAtHome()
+        {
+            if (!GoingHome) return;
+            if (GpsNavigator.Instance && GpsNavigator.Instance.HasWaypoint) GpsNavigator.Instance.ClearWaypoint();
+            EndShift();
+        }
+
         void EndShift()
         {
             if (SummaryVisible) return;
@@ -160,12 +182,15 @@ namespace TiffinRush.Core
                 RiderProfile.Instance.Save();
             }
             BeginShift();
+            // Every shift starts at home.
+            var scooter = FindFirstObjectByType<ScooterController>();
+            if (scooter) scooter.ResetToSpawn();
             if (GameFlow.Instance) GameFlow.Instance.Enter(GameState.Playing);
             else SetScooterInput(true);
             if (DeliveryManager.Instance)
             {
                 DeliveryManager.Instance.Restart();
-                DeliveryManager.Instance.ShowMessage("New shift started. Good luck!", 3f);
+                DeliveryManager.Instance.ShowMessage("Good morning! New shift started from home. Good luck!", 3f);
             }
         }
 

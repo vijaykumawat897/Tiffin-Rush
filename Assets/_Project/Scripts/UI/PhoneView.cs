@@ -364,8 +364,10 @@ namespace TiffinRush.UI
                 case DeliveryManager.State.WaitingForOrder:
                     if (shift && !shift.AcceptingOrders)
                     {
-                        waitingTitle.text = "You're offline";
-                        waitingSub.text = "The shift is over. Great work today!";
+                        waitingTitle.text = "Restaurants closed";
+                        waitingSub.text = shift.GoingHome
+                            ? "The shift is over. Ride home and park to end your day."
+                            : "The shift is over. Great work today!";
                     }
                     else
                     {

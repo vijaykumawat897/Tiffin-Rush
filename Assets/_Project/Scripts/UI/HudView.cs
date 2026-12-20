@@ -132,13 +132,13 @@ namespace TiffinRush.UI
             unit.rectTransform.Stretch(156f, 0f, 10f, 26f);
 
             var fuelCard = UIFactory.Panel(root, "Fuel", UIPalette.Panel).rectTransform
-                .Place(UIFactory.BottomRight, new Vector2(-24f, 150f), new Vector2(240f, 50f));
+                .Place(UIFactory.BottomRight, new Vector2(-24f, 150f), new Vector2(350f, 50f));
             fuelLabel = UIFactory.Text(fuelCard, "Label", "Fuel", 20f, UIPalette.Text, bold: true);
             fuelLabel.rectTransform.Stretch(14f, 0f, 160f, 0f);
             fuelBar = UIFactory.Bar(fuelCard, "Bar", UIPalette.Green);
             fuelBar.Root.Place(new Vector2(0f, 0.5f), new Vector2(72f, 0f), new Vector2(100f, 13f));
             fuelValue = UIFactory.Text(fuelCard, "Value", "", 18f, UIPalette.Text, TextAlignmentOptions.Right);
-            fuelValue.rectTransform.Stretch(170f, 0f, 14f, 0f);
+            fuelValue.rectTransform.Stretch(178f, 0f, 12f, 0f);
 
             fuelWarning = UIFactory.Text(root, "Fuel Warning", "", 21f, UIPalette.Red, TextAlignmentOptions.Right, true);
             fuelWarning.rectTransform.Place(UIFactory.BottomRight, new Vector2(-28f, 206f), new Vector2(620f, 34f));
@@ -284,7 +284,7 @@ namespace TiffinRush.UI
             if (!fuel) return;
             Color c = fuel.IsEmpty ? UIPalette.Red : fuel.IsLow ? UIPalette.Orange : UIPalette.Green;
             fuelBar.Set(fuel.Fuel01, c);
-            fuelValue.text = $"{fuel.Fuel01 * 100f:0}%";
+            fuelValue.text = $"{fuel.Amount:0.00} {fuel.Unit} · {fuel.RangeLeftKm:0.0} km";
             fuelLabel.text = fuel.EnergyName;
             var profile = RiderProfile.Instance;
             if (fuel.IsEmpty)
@@ -319,6 +319,7 @@ namespace TiffinRush.UI
                     break;
                 }
                 if (string.IsNullOrEmpty(p) && GarageZone.Instance) p = GarageZone.Instance.Prompt;
+                if (string.IsNullOrEmpty(p) && HomeZone.Instance) p = HomeZone.Instance.Prompt;
             }
             promptBack.gameObject.SetActive(!string.IsNullOrEmpty(p));
             promptText.text = p;

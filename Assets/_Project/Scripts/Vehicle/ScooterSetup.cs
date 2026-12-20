@@ -62,6 +62,7 @@ namespace TiffinRush.Vehicle
             {
                 fuel.SetElectric(electric);
                 fuel.tankRangeKm = UpgradeCatalog.RangeKm(tank, electric);
+                fuel.capacity = UpgradeCatalog.TankCapacity(tank, electric);
                 fuel.fullTankPrice = UpgradeCatalog.FullTankPrice(tank, electric);
             }
             if (audioFx) audioFx.electric = electric;

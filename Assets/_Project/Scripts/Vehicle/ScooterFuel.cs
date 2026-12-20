@@ -14,12 +14,14 @@ namespace TiffinRush.Vehicle
     {
         [Tooltip("Energy of the scooter being ridden: petrol, or charge when electric.")]
         [Range(0f, 1f)] public float fuel = 1f;
-        [Tooltip("Kilometres on a full tank at steady throttle.")]
-        public float tankRangeKm = 6f;
+        [Tooltip("Kilometres on a full tank at normal riding.")]
+        public float tankRangeKm = 10f;
+        [Tooltip("Tank size in litres (battery in kWh when electric).")]
+        public float capacity = 1f;
         [Tooltip("Below this the HUD warns and the minimap shows the nearest pump.")]
         [Range(0f, 1f)] public float lowFuelThreshold = 0.2f;
         [Tooltip("Cost of filling an empty tank (rupees).")]
-        public int fullTankPrice = 100;
+        public int fullTankPrice = 105;
 
         public float Fuel01 => fuel;
         public bool IsEmpty => fuel <= 0f;
@@ -27,6 +29,16 @@ namespace TiffinRush.Vehicle
         public bool IsElectric { get; private set; }
         /// <summary>"Fuel" or "Battery", for the HUD and prompts.</summary>
         public string EnergyName => IsElectric ? "Battery" : "Fuel";
+        /// <summary>"L" or "kWh".</summary>
+        public string Unit => UpgradeCatalog.EnergyUnit(IsElectric);
+        /// <summary>Litres (or kWh) left.</summary>
+        public float Amount => fuel * capacity;
+        /// <summary>Kilometres per litre (or kWh) at normal riding.</summary>
+        public float Efficiency => capacity > 0f ? tankRangeKm / capacity : 0f;
+        /// <summary>Price of one litre (or kWh), in rupees.</summary>
+        public float PricePerUnit => capacity > 0f ? fullTankPrice / capacity : 0f;
+        /// <summary>Kilometres left at normal riding.</summary>
+        public float RangeLeftKm => fuel * tankRangeKm;
 
         /// <summary>Level of the scooter parked at home (the one not being ridden).</summary>
         float otherVehicle = 1f;
@@ -79,7 +91,9 @@ namespace TiffinRush.Vehicle
 
             if (scooter.IsGrounded && scooter.HasPower && metres > 0f)
             {
-                float throttleFactor = 0.6f + 0.4f * scooter.ThrottleInput;
+                // Normal riding (half throttle) gives the rated km/l; full throttle uses 15% more,
+                // coasting 15% less.
+                float throttleFactor = 0.85f + 0.3f * scooter.ThrottleInput;
                 fuel = Mathf.Max(0f, fuel - metres / 1000f / tankRangeKm * throttleFactor);
             }
             scooter.HasPower = fuel > 0f;

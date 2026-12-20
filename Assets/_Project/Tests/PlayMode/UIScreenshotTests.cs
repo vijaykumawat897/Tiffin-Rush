@@ -156,7 +156,7 @@ namespace TiffinRush.Tests
             ui.Settings.Close();
 
             ShiftManager.Instance.EndShiftNow();
-            yield return new WaitForSecondsRealtime(0.5f);
+            yield return new WaitForSecondsRealtime(3.4f); // rows roll in
             Capture(ui, cam, "ui_summary.png");
 
             Assert.IsTrue(File.Exists(Path.Combine(folder, "ui_summary.png")));
