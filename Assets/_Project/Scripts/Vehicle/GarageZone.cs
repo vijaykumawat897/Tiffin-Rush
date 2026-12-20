@@ -49,8 +49,7 @@ namespace TiffinRush.Vehicle
             if (!PlayerInside || !scooter || Time.timeScale == 0f) return;
             var flow = GameFlow.Instance;
             if (!flow || flow.State != GameState.Playing) return;
-            bool offerOpen = DeliveryManager.Instance &&
-                             DeliveryManager.Instance.CurrentState == DeliveryManager.State.OrderOffered;
+            bool offerOpen = DeliveryManager.Instance && DeliveryManager.Instance.OfferTakesInput;
             if (!offerOpen && GameInput.InteractPressed && scooter.SpeedKmh <= maxSpeedKmh) flow.OpenGarage();
         }
 

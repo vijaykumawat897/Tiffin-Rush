@@ -40,7 +40,8 @@ namespace TiffinRush.UI
         TextMeshProUGUI offerSeconds;
         TextMeshProUGUI offerTag, offerRestaurant, offerCustomer, offerDistance, offerTime, offerPay;
         UIBar offerCountdown;
-        Button acceptButton, declineButton;
+        Button acceptButton, declineButton, cancelButton;
+        float cancelArmedUntil = -1f;
         TextMeshProUGUI step1, step2, activePlace, activeDistance, activeTimer, activeHint;
         GameObject activeFood;
         UIBar activeHeat, activeCondition;
@@ -172,8 +173,18 @@ namespace TiffinRush.UI
             activeHint.rectTransform.anchorMin = Vector2.zero;
             activeHint.rectTransform.anchorMax = new Vector2(1f, 0f);
             activeHint.rectTransform.pivot = new Vector2(0.5f, 0f);
-            activeHint.rectTransform.offsetMin = Vector2.zero;
-            activeHint.rectTransform.offsetMax = new Vector2(0f, 70f);
+            activeHint.rectTransform.offsetMin = new Vector2(0f, 60f);
+            activeHint.rectTransform.offsetMax = new Vector2(0f, 126f);
+
+            // Turn the job down after accepting: first tap asks, second tap cancels for a fine.
+            cancelButton = UIFactory.Button(active, "Cancel order", CancelOrder, 19f);
+            var cancelRt = (RectTransform)cancelButton.transform;
+            cancelRt.anchorMin = Vector2.zero;
+            cancelRt.anchorMax = new Vector2(1f, 0f);
+            cancelRt.pivot = new Vector2(0.5f, 0f);
+            cancelRt.offsetMin = Vector2.zero;
+            cancelRt.offsetMax = new Vector2(0f, 50f);
+            cancelButton.navigation = new Navigation { mode = Navigation.Mode.None };
             return page.gameObject;
         }
 
@@ -291,6 +302,16 @@ namespace TiffinRush.UI
         {
             UIFactory.Deselect();
             if (DeliveryManager.Instance) DeliveryManager.Instance.AcceptCurrentOffer();
+        }
+
+        void CancelOrder()
+        {
+            UIFactory.Deselect();
+            var deliveries = DeliveryManager.Instance;
+            if (!deliveries || !deliveries.HasOrder) return;
+            if (Time.unscaledTime > cancelArmedUntil) { cancelArmedUntil = Time.unscaledTime + 3f; return; }
+            cancelArmedUntil = -1f;
+            deliveries.CancelOrder();
         }
 
         void Decline()
@@ -413,6 +434,12 @@ namespace TiffinRush.UI
                         float condition = 1f - deliveries.FoodDamage;
                         activeCondition.Set(condition, UIPalette.ConditionColor(condition));
                     }
+                    int fine = Mathf.Min(deliveries.cancelPenalty, RiderProfile.Instance ? RiderProfile.Instance.Money : deliveries.cancelPenalty);
+                    var cancelLabel = cancelButton.Label();
+                    bool armed = Time.unscaledTime <= cancelArmedUntil;
+                    cancelLabel.text = armed
+                        ? UIFormat.Colored($"Tap again to cancel ({UIFormat.Money(fine)} fine)", UIPalette.Red)
+                        : $"Cancel order   {UIFormat.Colored($"{UIFormat.Money(fine)} fine", UIPalette.TextDim)}";
                     activeHint.text = pickup
                         ? $"Follow the {UIFormat.Colored("orange", UIPalette.Orange)} marker on the map. Pay {UIFormat.Money(o.pay)}."
                         : $"Follow the {UIFormat.Colored("green", UIPalette.Green)} marker. Ride smooth: crashes damage the food.";
@@ -431,7 +458,7 @@ namespace TiffinRush.UI
             float avg = s.deliveries > 0 ? s.starsTotal / (float)s.deliveries : 0f;
             earnDetails.text =
                 $"{s.deliveries} deliveries  \u00B7  {s.onTime} on time\n" +
-                $"Fuel + repairs  {UIFormat.Colored(UIFormat.Money(-s.fuelSpent), UIPalette.Red)}   \u00B7   Take-home  <b>{UIFormat.Money(s.earned - s.fuelSpent)}</b>\n" +
+                $"Costs  {UIFormat.Colored(UIFormat.Money(-s.fuelSpent), UIPalette.Red)}   \u00B7   Take-home  <b>{UIFormat.Money(s.earned - s.fuelSpent)}</b>\n" +
                 (s.deliveries > 0 ? $"Average rating  {avg:0.0} / 5" : "Average rating  -");
 
             var history = shift.History;

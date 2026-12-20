@@ -86,19 +86,14 @@ namespace TiffinRush.Vehicle
         }
 
         /// <summary>
-        /// Crash wear on the scooter. Returns a short note for the crash message when the
-        /// scooter is getting worn, or null.
+        /// Crash wear on the scooter. Returns an extra note for the crash message, or null.
         /// </summary>
         public string ApplyCrash(float impact)
         {
             if (!profile) return null;
-            float before = profile.Condition;
+            // The HUD shows the scooter's condition, so the crash message stays short.
             profile.DamageScooter(UpgradeCatalog.ConditionLoss(impact));
-            float after = profile.Condition;
-            if (after >= UpgradeCatalog.WornCondition) return null;
-            return before >= UpgradeCatalog.WornCondition
-                ? $"Scooter worn ({after * 100f:0}%) - it is slower now. Repair at the garage."
-                : $"Scooter {after * 100f:0}%.";
+            return null;
         }
     }
 }

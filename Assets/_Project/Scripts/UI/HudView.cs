@@ -8,13 +8,16 @@ using TiffinRush.Vehicle;
 namespace TiffinRush.UI
 {
     /// <summary>
-    /// Riding HUD: wallet, level and rating (top-left), shift clock, current order card
-    /// (top-centre), minimap (top-right), speed and fuel (bottom-right), prompts and toasts
-    /// (bottom-centre) and the controls panel (F1).
+    /// Riding HUD: wallet, level and rating (top-left), shift clock, minimap (top-right), speed,
+    /// fuel and scooter condition (bottom-right), prompts and toasts (bottom-centre), the controls
+    /// panel (F1) and a small order card (bottom-left) that sums up the phone while it is away.
     /// </summary>
     public class HudView
     {
         public readonly UIScreen Screen;
+        /// <summary>Set by GameUI: the order card hides while the phone is open.</summary>
+        public System.Func<bool> PhoneOpen;
+        const float CardWidth = 380f;
 
         readonly ScooterController scooter;
         readonly ScooterFuel fuel;
@@ -87,8 +90,9 @@ namespace TiffinRush.UI
 
         void BuildOrderCard(RectTransform root)
         {
+            // Bottom-left, just above the "Tab Phone" hint, where the phone slides up.
             orderCard = UIFactory.Panel(root, "Order Card", UIPalette.Panel).rectTransform
-                .Place(UIFactory.TopCenter, new Vector2(0f, -24f), new Vector2(560f, 196f));
+                .Place(UIFactory.BottomLeft, new Vector2(24f, 88f), new Vector2(CardWidth, 196f));
 
             pillGroup = UIFactory.Rect(orderCard, "Pill").Stretch().gameObject;
             pillText = UIFactory.Text(pillGroup.transform, "Text", "", 22f, UIPalette.Text, TextAlignmentOptions.Center);
@@ -99,7 +103,7 @@ namespace TiffinRush.UI
             orderStep = UIFactory.Text(active, "Step", "", 24f, UIPalette.Orange, bold: true);
             orderStep.rectTransform.TopStrip(12f, 34f, 20f, 160f);
             orderTimer = UIFactory.Text(active, "Timer", "", 30f, UIPalette.Text, TextAlignmentOptions.Right, true);
-            orderTimer.rectTransform.TopStrip(10f, 38f, 200f, 20f);
+            orderTimer.rectTransform.TopStrip(10f, 38f, 160f, 20f);
             orderPlace = UIFactory.Text(active, "Place", "", 24f, UIPalette.Text);
             orderPlace.rectTransform.TopStrip(50f, 32f, 20f, 20f);
             orderInfo = UIFactory.Text(active, "Info", "", 19f, UIPalette.TextDim);
@@ -114,11 +118,11 @@ namespace TiffinRush.UI
         static UIBar MeterRow(RectTransform parent, string name, float top, out TextMeshProUGUI value)
         {
             var label = UIFactory.Text(parent, name, name, 18f, UIPalette.TextDim);
-            label.rectTransform.Place(UIFactory.TopLeft, new Vector2(20f, -top), new Vector2(110f, 26f));
+            label.rectTransform.Place(UIFactory.TopLeft, new Vector2(20f, -top), new Vector2(100f, 26f));
             var bar = UIFactory.Bar(parent, name + " Bar", UIPalette.Green);
-            bar.Root.Place(UIFactory.TopLeft, new Vector2(130f, -top - 7f), new Vector2(300f, 13f));
-            value = UIFactory.Text(parent, name + " Value", "", 18f, UIPalette.Text);
-            value.rectTransform.Place(UIFactory.TopLeft, new Vector2(446f, -top), new Vector2(100f, 26f));
+            bar.Root.Place(UIFactory.TopLeft, new Vector2(120f, -top - 7f), new Vector2(CardWidth - 200f, 13f));
+            value = UIFactory.Text(parent, name + " Value", "", 18f, UIPalette.Text, TextAlignmentOptions.Right);
+            value.rectTransform.Place(UIFactory.TopLeft, new Vector2(CardWidth - 74f, -top), new Vector2(54f, 26f));
             return bar;
         }
 
@@ -131,17 +135,19 @@ namespace TiffinRush.UI
             var unit = UIFactory.Text(speedCard, "Unit", "km/h", 20f, UIPalette.TextDim, TextAlignmentOptions.BottomLeft);
             unit.rectTransform.Stretch(156f, 0f, 10f, 26f);
 
+            // Same width as the speed card: "Fuel   62% · 7.4 km" over a full-width bar.
             var fuelCard = UIFactory.Panel(root, "Fuel", UIPalette.Panel).rectTransform
-                .Place(UIFactory.BottomRight, new Vector2(-24f, 150f), new Vector2(350f, 50f));
+                .Place(UIFactory.BottomRight, new Vector2(-24f, 150f), new Vector2(240f, 66f));
             fuelLabel = UIFactory.Text(fuelCard, "Label", "Fuel", 20f, UIPalette.Text, bold: true);
-            fuelLabel.rectTransform.Stretch(14f, 0f, 160f, 0f);
-            fuelBar = UIFactory.Bar(fuelCard, "Bar", UIPalette.Green);
-            fuelBar.Root.Place(new Vector2(0f, 0.5f), new Vector2(72f, 0f), new Vector2(100f, 13f));
+            fuelLabel.rectTransform.TopStrip(8f, 28f, 14f, 120f);
             fuelValue = UIFactory.Text(fuelCard, "Value", "", 18f, UIPalette.Text, TextAlignmentOptions.Right);
-            fuelValue.rectTransform.Stretch(178f, 0f, 12f, 0f);
+            fuelValue.rectTransform.TopStrip(8f, 28f, 66f, 14f);
+            fuelBar = UIFactory.Bar(fuelCard, "Bar", UIPalette.Green);
+            fuelBar.Root.TopStrip(42f, 12f, 14f, 14f);
 
+            // One line above the fuel card: low fuel first, else the scooter's condition.
             fuelWarning = UIFactory.Text(root, "Fuel Warning", "", 21f, UIPalette.Red, TextAlignmentOptions.Right, true);
-            fuelWarning.rectTransform.Place(UIFactory.BottomRight, new Vector2(-28f, 206f), new Vector2(620f, 34f));
+            fuelWarning.rectTransform.Place(UIFactory.BottomRight, new Vector2(-28f, 222f), new Vector2(620f, 34f));
             fuelWarning.outlineWidth = 0.2f;
             fuelWarning.outlineColor = Color.black;
         }
@@ -178,10 +184,10 @@ namespace TiffinRush.UI
                 { "W / S", "Throttle / brake" },
                 { "A / D", "Steer" },
                 { "Space", "Handbrake" },
-                { "E", "Accept / pick up / deliver / fuel" },
-                { "Q", "Decline order" },
-                { "Tab", "Phone (1 2 3 switch tabs)" },
-                { "M", "City map: pick a place to go" },
+                { "E", "Pick up / deliver / fuel" },
+                { "Q", "Decline order (phone open)" },
+                { "Tab", "Phone: accept with E" },
+                { "M", "City map" },
                 { "H", "Horn" },
                 { "R", "Reset scooter" },
                 { "Esc", "Pause" },
@@ -236,7 +242,9 @@ namespace TiffinRush.UI
         void UpdateOrderCard()
         {
             var deliveries = DeliveryManager.Instance;
-            if (!deliveries) { orderCard.gameObject.SetActive(false); return; }
+            bool phoneOpen = PhoneOpen != null && PhoneOpen();
+            orderCard.gameObject.SetActive(deliveries && !phoneOpen);
+            if (!deliveries || phoneOpen) return;
 
             var shift = ShiftManager.Instance;
             var state = deliveries.CurrentState;
@@ -246,10 +254,12 @@ namespace TiffinRush.UI
 
             if (!active)
             {
-                orderCard.sizeDelta = new Vector2(560f, 56f);
+                orderCard.sizeDelta = new Vector2(CardWidth, 56f);
                 if (state == DeliveryManager.State.OrderOffered)
-                    pillText.text = UIFormat.Colored("NEW ORDER", UIPalette.Yellow) + "  on your phone     " +
-                                    UIFormat.Colored("E", UIPalette.Yellow) + " accept   " + UIFormat.Colored("Q", UIPalette.Yellow) + " decline";
+                    pillText.text = UIFormat.Colored("NEW ORDER", UIPalette.Yellow) + "   " +
+                                    UIFormat.Colored("Tab", UIPalette.Yellow) + " to open your phone";
+                else if (shift && shift.GoingHome)
+                    pillText.text = "Shift over - ride home";
                 else
                     pillText.text = shift && !shift.AcceptingOrders ? "Shift over - no more orders" : "Waiting for orders...";
                 return;
@@ -257,7 +267,7 @@ namespace TiffinRush.UI
 
             var order = deliveries.CurrentOrder;
             bool pickup = state == DeliveryManager.State.GoingToRestaurant;
-            orderCard.sizeDelta = new Vector2(560f, pickup ? 122f : 196f);
+            orderCard.sizeDelta = new Vector2(CardWidth, pickup ? 122f : 196f);
             foodGroup.SetActive(!pickup);
 
             orderStep.text = pickup ? "PICK UP" : "DELIVER";
@@ -267,6 +277,9 @@ namespace TiffinRush.UI
             orderTimer.color = t < 20f ? UIPalette.Red : UIPalette.Text;
             orderPlace.text = (pickup ? order.restaurant : order.customer).displayName;
             orderInfo.text = $"{UIFormat.Distance(Routing.GpsNavigator.DistanceOr(deliveries.DistanceToTarget))} away     Pay {UIFormat.Money(order.pay)}";
+            orderPlace.enableAutoSizing = true;
+            orderPlace.fontSizeMin = 18f;
+            orderPlace.fontSizeMax = 24f;
 
             if (!pickup)
             {
@@ -284,7 +297,7 @@ namespace TiffinRush.UI
             if (!fuel) return;
             Color c = fuel.IsEmpty ? UIPalette.Red : fuel.IsLow ? UIPalette.Orange : UIPalette.Green;
             fuelBar.Set(fuel.Fuel01, c);
-            fuelValue.text = $"{fuel.Amount:0.00} {fuel.Unit} · {fuel.RangeLeftKm:0.0} km";
+            fuelValue.text = $"{fuel.Fuel01 * 100f:0}% · {fuel.RangeLeftKm:0.0} km";
             fuelLabel.text = fuel.EnergyName;
             var profile = RiderProfile.Instance;
             if (fuel.IsEmpty)
@@ -297,10 +310,10 @@ namespace TiffinRush.UI
                 fuelWarning.text = fuel.IsElectric ? "Low battery - charge at a pump (blue on the map)" : "Low fuel - find a pump (blue on the map)";
                 fuelWarning.color = UIPalette.Orange;
             }
-            else if (profile && profile.Condition < UpgradeCatalog.WornCondition)
+            else if (profile && profile.Condition < 0.995f)
             {
-                fuelWarning.text = $"Scooter worn ({profile.Condition * 100f:0}%) - repair at the garage (G on the map)";
-                fuelWarning.color = UIPalette.Orange;
+                fuelWarning.text = $"Scooter: {profile.Condition * 100f:0}%";
+                fuelWarning.color = UIPalette.ConditionColor(profile.Condition);
             }
             else fuelWarning.text = "";
         }

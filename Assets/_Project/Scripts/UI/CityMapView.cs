@@ -14,21 +14,20 @@ namespace TiffinRush.UI
 {
     /// <summary>
     /// Full-screen city map (M, or click the minimap), north-up, like a phone map app: it opens
-    /// zoomed on the rider; drag to pan, scroll (or +/-) to zoom between set limits, Recenter to
-    /// go back. Hold on a road or place (long press) to drop a pin, or pick a place from the
-    /// list; then "Start navigation" sets the GPS route. Right-click or "Clear route" removes it.
+    /// on the whole city; drag to pan, scroll (or +/-) to zoom between set limits, "Reset view"
+    /// to go back. Hold on a road or place (long press) to drop a pin, then "Start navigation"
+    /// sets the GPS route. Right-click or "Clear route" removes it.
     /// </summary>
     public class CityMapView
     {
         public readonly UIScreen Screen;
-        public Selectable FirstButton => placeButtons.Count > 0 ? placeButtons[0] : backButton;
+        public Selectable FirstButton => backButton;
 
-        public const float MapSize = 900f;
+        /// <summary>Map size on screen (reference pixels).</summary>
+        public const float MapWidth = 1820f, MapHeight = 980f;
         const int MaxRouteSegments = 120;
         /// <summary>Closest zoom: this many metres from the map's centre to its edge.</summary>
         public const float MinHalf = 45f;
-        /// <summary>Zoom the map opens at, centred on the rider.</summary>
-        public const float DefaultHalf = 150f;
         const float ZoomStep = 0.8f;
 
         /// <summary>A named spot the rider can navigate to.</summary>
@@ -46,9 +45,9 @@ namespace TiffinRush.UI
         static readonly Color HomeColor = new Color(0.95f, 0.75f, 0.15f);
         static readonly Color PinColor = new Color(1f, 0.92f, 0.35f);
 
-        readonly RectTransform mapRect, markerLayer, routeLayer, listColumn;
+        readonly RectTransform mapRect, markerLayer, routeLayer, infoPill;
         readonly RawImage mapImage;
-        readonly TextMeshProUGUI routeInfo, orderInfo;
+        readonly TextMeshProUGUI routeInfo;
         readonly Button clearButton, backButton, startButton, recenterButton, zoomInButton, zoomOutButton;
         readonly RectTransform playerArrow, pin, orderDot, pressRing;
         readonly Image orderDotImage, pinImage, pressRingImage;
@@ -56,7 +55,6 @@ namespace TiffinRush.UI
         readonly List<(RectTransform marker, RectTransform tag, float width)> markerViews = new List<(RectTransform, RectTransform, float)>();
         readonly List<RectTransform> routeSegments = new List<RectTransform>();
         readonly List<RectTransform> routeJoints = new List<RectTransform>();
-        readonly List<Button> placeButtons = new List<Button>();
         readonly List<GameObject> placeMarkers = new List<GameObject>();
         readonly List<Place> places = new List<Place>();
         readonly List<Vector3> scratchRoute = new List<Vector3>();
@@ -65,9 +63,9 @@ namespace TiffinRush.UI
         RenderTexture texture;
         Vector3 cityCenter;
         float cityHalf = 160f;
-        // The part of the city on screen: centre and metres from centre to edge.
+        // The part of the city on screen: centre and metres from centre to the top edge.
         Vector3 center;
-        float half = DefaultHalf;
+        float half = 160f;
         bool labelsDirty = true;
 
         // A dropped pin waiting for "Start navigation".
@@ -78,35 +76,36 @@ namespace TiffinRush.UI
         string pendingName = "";
 
         public IReadOnlyList<Place> Places => places;
-        /// <summary>Metres from the map's centre to its edge at the current zoom.</summary>
+        /// <summary>Metres from the map's centre to its top edge at the current zoom.</summary>
         public float ViewHalf => half;
         public Vector3 ViewCenter => center;
         /// <summary>Farthest zoom: the whole city.</summary>
         public float MaxHalf => Mathf.Max(MinHalf, cityHalf);
         public bool HasPendingPin => hasPending;
         public Vector3 PendingPinPosition => pendingPosition;
-        /// <summary>True when the map shows the default view (zoomed on the rider).</summary>
+        /// <summary>True when the map shows the default view (the whole city).</summary>
         public bool IsDefaultView
         {
             get
             {
-                var scooter = UnityEngine.Object.FindFirstObjectByType<ScooterController>();
-                Vector3 want = ClampCenter(scooter ? scooter.transform.position : cityCenter, DefaultHalfForCity);
-                return Mathf.Abs(half - DefaultHalfForCity) < 1f && Vector2.Distance(new Vector2(center.x, center.z), new Vector2(want.x, want.z)) < 3f;
+                Vector3 want = ClampCenter(cityCenter, MaxHalf);
+                return Mathf.Abs(half - MaxHalf) < 1f && Vector2.Distance(new Vector2(center.x, center.z), new Vector2(want.x, want.z)) < 3f;
             }
         }
 
-        float DefaultHalfForCity => Mathf.Min(DefaultHalf, MaxHalf);
+        /// <summary>Map pixels per metre at the current zoom.</summary>
+        float Scale => MapHeight * 0.5f / half;
+        const float Aspect = MapWidth / MapHeight;
 
         public CityMapView(RectTransform parent)
         {
             Screen = MenuParts.Overlay(parent, "City Map", new Color(0f, 0f, 0f, 0.75f), out var root);
-            var card = MenuParts.Card(root, new Vector2(1680f, 1000f));
+            var card = MenuParts.Card(root, new Vector2(MapWidth + 40f, MapHeight + 40f));
 
-            // Map on the left.
+            // Just the map, filling the card; every control floats on top of it.
             var frame = UIFactory.Panel(card, "Map Frame", Color.black, UIFactory.RoundedSmall).rectTransform;
-            frame.Place(UIFactory.TopLeft, new Vector2(46f, -46f), new Vector2(MapSize + 8f, MapSize + 8f));
-            mapRect = UIFactory.Rect(card, "Map").Place(UIFactory.TopLeft, new Vector2(50f, -50f), new Vector2(MapSize, MapSize));
+            frame.Place(UIFactory.TopLeft, new Vector2(16f, -16f), new Vector2(MapWidth + 8f, MapHeight + 8f));
+            mapRect = UIFactory.Rect(card, "Map").Place(UIFactory.TopLeft, new Vector2(20f, -20f), new Vector2(MapWidth, MapHeight));
             mapRect.gameObject.AddComponent<RectMask2D>();
             mapImage = mapRect.gameObject.AddComponent<RawImage>();
             mapImage.color = Color.white;
@@ -150,58 +149,46 @@ namespace TiffinRush.UI
             playerArrow = arrow.rectTransform.Place(UIFactory.Center, Vector2.zero, new Vector2(30f, 30f));
 
             var nBack = UIFactory.Panel(mapRect, "North", new Color(0f, 0f, 0f, 0.6f), UIFactory.RoundedSmall);
-            nBack.rectTransform.Place(UIFactory.TopLeft, new Vector2(12f, -12f), new Vector2(36f, 36f));
+            nBack.rectTransform.Place(UIFactory.TopLeft, new Vector2(12f, -12f), new Vector2(40f, 40f));
             var n = UIFactory.Text(nBack.transform, "N", "N", 24f, Color.white, TextAlignmentOptions.Center, true);
             n.rectTransform.Stretch();
 
-            // Zoom and recenter buttons over the map.
-            zoomInButton = UIFactory.Button(mapRect, "+", () => ZoomBy(1f, Vector2.zero), 34f);
-            ((RectTransform)zoomInButton.transform).Place(UIFactory.TopRight, new Vector2(-12f, -12f), new Vector2(56f, 56f));
-            zoomOutButton = UIFactory.Button(mapRect, "-", () => ZoomBy(-1f, Vector2.zero), 34f);
-            ((RectTransform)zoomOutButton.transform).Place(UIFactory.TopRight, new Vector2(-12f, -74f), new Vector2(56f, 56f));
-            foreach (var b in new[] { zoomInButton, zoomOutButton })
-            {
-                // Solid dark buttons so they show on the light map (plain buttons are see-through).
-                b.GetComponent<Image>().color = new Color(0.25f, 0.27f, 0.32f, 1f);
-                var c = b.colors;
-                c.normalColor = new Color(0.62f, 0.62f, 0.62f, 0.95f);
-                c.highlightedColor = c.selectedColor = new Color(1f, 1f, 1f, 1f);
-                c.pressedColor = new Color(0.45f, 0.45f, 0.45f, 1f);
-                c.disabledColor = new Color(0.62f, 0.62f, 0.62f, 0.35f);
-                b.colors = c;
-            }
-            recenterButton = UIFactory.Button(mapRect, "Recenter", ResetView, 22f, true);
-            ((RectTransform)recenterButton.transform).Place(UIFactory.BottomRight, new Vector2(-12f, 12f), new Vector2(170f, 54f));
+            // Bottom centre: how to use it, or what the pin / route is (above "Start navigation" when it shows).
+            var infoBack = UIFactory.Panel(mapRect, "Info", new Color(0.08f, 0.09f, 0.11f, 0.85f), UIFactory.RoundedSmall);
+            infoPill = infoBack.rectTransform.Place(UIFactory.BottomCenter, new Vector2(0f, 16f), new Vector2(760f, 44f));
+            routeInfo = UIFactory.Text(infoPill, "Text", "", 20f, Color.white, TextAlignmentOptions.Center, true);
+            routeInfo.rectTransform.Stretch(16f, 0f, 16f, 0f);
 
-            // Side panel on the right.
-            const float sideX = 1000f;
-            var title = UIFactory.Text(card, "Title", "CITY MAP", 44f, UIPalette.Text, bold: true);
-            title.rectTransform.TopStrip(40f, 54f, sideX, 40f);
-            var help = UIFactory.Text(card, "Help",
-                "Drag to move, scroll or +/- to zoom.\nHold on a road or place to drop a pin.", 20f, UIPalette.TextDim);
-            help.textWrappingMode = TextWrappingModes.Normal;
-            help.rectTransform.TopStrip(100f, 56f, sideX + 2f, 40f);
+            // Top right: close, then zoom.
+            backButton = DarkButton("Ride  (M)", () => GameFlow.Instance?.CloseMap(), 22f);
+            ((RectTransform)backButton.transform).Place(UIFactory.TopRight, new Vector2(-12f, -12f), new Vector2(150f, 52f));
+            zoomInButton = DarkButton("+", () => ZoomBy(1f, Vector2.zero), 34f);
+            ((RectTransform)zoomInButton.transform).Place(UIFactory.TopRight, new Vector2(-12f, -76f), new Vector2(56f, 56f));
+            zoomOutButton = DarkButton("-", () => ZoomBy(-1f, Vector2.zero), 34f);
+            ((RectTransform)zoomOutButton.transform).Place(UIFactory.TopRight, new Vector2(-12f, -138f), new Vector2(56f, 56f));
 
-            orderInfo = UIFactory.Text(card, "Order", "", 20f, UIPalette.Text);
-            orderInfo.rectTransform.TopStrip(166f, 28f, sideX + 2f, 40f);
+            // Bottom: clear (left), start navigation (centre), reset view (right). Each shows only when it does something.
+            clearButton = DarkButton("Clear route", ClearRoute, 22f);
+            ((RectTransform)clearButton.transform).Place(UIFactory.BottomLeft, new Vector2(12f, 12f), new Vector2(190f, 54f));
+            startButton = UIFactory.Button(mapRect, "Start navigation", StartNavigation, 24f, true);
+            ((RectTransform)startButton.transform).Place(UIFactory.BottomCenter, new Vector2(0f, 12f), new Vector2(340f, 60f));
+            recenterButton = UIFactory.Button(mapRect, "Reset view", ResetView, 22f, true);
+            ((RectTransform)recenterButton.transform).Place(UIFactory.BottomRight, new Vector2(-12f, 12f), new Vector2(180f, 54f));
+        }
 
-            var listHead = UIFactory.Text(card, "Places", "PLACES", 18f, UIPalette.TextDim, bold: true);
-            listHead.rectTransform.TopStrip(212f, 26f, sideX + 2f, 40f);
-            listColumn = UIFactory.Rect(card, "List").Place(UIFactory.TopLeft, new Vector2(sideX, -244f), new Vector2(640f, 0f));
-            UIFactory.Column(listColumn, 8f);
-            listColumn.gameObject.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
-
-            routeInfo = UIFactory.Text(card, "Route", "", 22f, PinColor, bold: true);
-            routeInfo.textWrappingMode = TextWrappingModes.Normal;
-            routeInfo.rectTransform.Place(UIFactory.BottomLeft, new Vector2(sideX + 2f, 192f), new Vector2(640f, 60f));
-
-            startButton = UIFactory.Button(card, "Start navigation", StartNavigation, 24f, true);
-            startButton.GetComponent<RectTransform>().Place(UIFactory.BottomLeft, new Vector2(sideX, 118f), new Vector2(640f, 62f));
-
-            clearButton = UIFactory.Button(card, "Clear route", ClearRoute, 22f);
-            clearButton.GetComponent<RectTransform>().Place(UIFactory.BottomLeft, new Vector2(sideX, 46f), new Vector2(240f, 60f));
-            backButton = UIFactory.Button(card, "Ride  (M / Esc)", () => GameFlow.Instance?.CloseMap(), 24f);
-            backButton.GetComponent<RectTransform>().Place(UIFactory.BottomLeft, new Vector2(sideX + 256f, 46f), new Vector2(384f, 60f));
+        /// <summary>Solid dark button that shows up on the light map (plain buttons are see-through).</summary>
+        Button DarkButton(string label, Action onClick, float fontSize)
+        {
+            var b = UIFactory.Button(mapRect, label, onClick, fontSize);
+            b.GetComponent<Image>().color = new Color(0.25f, 0.27f, 0.32f, 1f);
+            var c = b.colors;
+            c.normalColor = new Color(0.62f, 0.62f, 0.62f, 0.95f);
+            c.highlightedColor = c.selectedColor = Color.white;
+            c.pressedColor = new Color(0.45f, 0.45f, 0.45f, 1f);
+            c.disabledColor = new Color(0.62f, 0.62f, 0.62f, 0.35f);
+            b.colors = c;
+            b.navigation = new Navigation { mode = Navigation.Mode.None };
+            return b;
         }
 
         // ------------------------------------------------------------------ Open / close
@@ -239,7 +226,7 @@ namespace TiffinRush.UI
             }
             if (mapCamera) return;
 
-            texture = new RenderTexture(1024, 1024, 16) { name = "City Map" };
+            texture = new RenderTexture(Mathf.RoundToInt(MapWidth), Mathf.RoundToInt(MapHeight), 16) { name = "City Map" };
             texture.Create();
             var go = new GameObject("City Map Camera");
             mapCamera = go.AddComponent<Camera>();
@@ -264,12 +251,11 @@ namespace TiffinRush.UI
 
         // ------------------------------------------------------------------ View (zoom and pan)
 
-        /// <summary>Back to the default view: zoomed on the rider.</summary>
+        /// <summary>Back to the default view: the whole city.</summary>
         public void ResetView()
         {
-            var scooter = UnityEngine.Object.FindFirstObjectByType<ScooterController>();
-            half = DefaultHalfForCity;
-            center = scooter ? scooter.transform.position : cityCenter;
+            half = MaxHalf;
+            center = cityCenter;
             ApplyView();
         }
 
@@ -286,7 +272,7 @@ namespace TiffinRush.UI
         /// <summary>Drags the map by a local delta (the city moves with the pointer).</summary>
         public void PanBy(Vector2 localDelta)
         {
-            Vector2 metres = localDelta / (MapSize * 0.5f) * half;
+            Vector2 metres = localDelta / Scale;
             center -= new Vector3(metres.x, 0f, metres.y);
             ApplyView();
         }
@@ -294,9 +280,9 @@ namespace TiffinRush.UI
         /// <summary>Keeps the view over the city (no panning off into the fields).</summary>
         Vector3 ClampCenter(Vector3 c, float viewHalf)
         {
-            float room = Mathf.Max(0f, cityHalf - viewHalf);
-            c.x = Mathf.Clamp(c.x, cityCenter.x - room, cityCenter.x + room);
-            c.z = Mathf.Clamp(c.z, cityCenter.z - room, cityCenter.z + room);
+            float roomX = Mathf.Max(0f, cityHalf - viewHalf * Aspect), roomZ = Mathf.Max(0f, cityHalf - viewHalf);
+            c.x = Mathf.Clamp(c.x, cityCenter.x - roomX, cityCenter.x + roomX);
+            c.z = Mathf.Clamp(c.z, cityCenter.z - roomZ, cityCenter.z + roomZ);
             c.y = 0f;
             return c;
         }
@@ -333,42 +319,12 @@ namespace TiffinRush.UI
 
         void BuildPlaceWidgets()
         {
-            foreach (var b in placeButtons) UnityEngine.Object.Destroy(b.gameObject);
             foreach (var m in placeMarkers) UnityEngine.Object.Destroy(m);
-            placeButtons.Clear();
             placeMarkers.Clear();
-
-            var scooter = UnityEngine.Object.FindFirstObjectByType<ScooterController>();
-            var roads = RoadNetwork.Instance;
-            // Rows shrink to fit bigger cities (the list has about 578 px above the route line).
-            float rowHeight = Mathf.Clamp(512f / Mathf.Max(1, places.Count) - 8f, 28f, 54f);
-            bool compact = rowHeight < 46f;
             markerViews.Clear();
             for (int i = 0; i < places.Count; i++)
             {
                 var place = places[i];
-                int index = i;
-
-                // List entry with road distance.
-                string distance = "";
-                if (scooter && roads)
-                {
-                    float d = roads.Plan(scooter.transform.position, place.position, scratchRoute);
-                    if (d >= 0f) distance = UIFormat.Distance(d);
-                }
-                string kindLabel = place.kind == "Restaurant" ? "Food" : place.kind;
-                var button = MenuParts.AddButton(listColumn, "", () => SelectPlace(index), false, rowHeight);
-                var label = button.Label();
-                label.alignment = TextAlignmentOptions.Left;
-                label.fontSize = compact ? 18f : 21f;
-                label.text = $"{place.name}   {UIFormat.Colored(kindLabel, UIPalette.TextDim)}";
-                label.rectTransform.Stretch(46f, 0f, 120f, 0f);
-                var swatch = UIFactory.Panel(button.transform, "Swatch", place.color, UIFactory.RoundedSmall);
-                swatch.rectTransform.Place(new Vector2(0f, 0.5f), new Vector2(16f, 0f), new Vector2(18f, 18f));
-                var dist = UIFactory.Text(button.transform, "Distance", distance, compact ? 17f : 20f, UIPalette.TextDim, TextAlignmentOptions.Right);
-                dist.rectTransform.Stretch(12f, 0f, 16f, 0f);
-                placeButtons.Add(button);
-
                 // Marker and name on the map.
                 var marker = UIFactory.Panel(markerLayer, place.name, place.color, UIFactory.RoundedSmall);
                 marker.rectTransform.Place(UIFactory.Center, ToMap(place.position), new Vector2(24f, 24f));
@@ -408,8 +364,7 @@ namespace TiffinRush.UI
                 var (marker, tag, width) = markerViews[i];
                 Vector2 m = ToMap(places[i].position);
                 marker.anchoredPosition = m;
-                float h = MapSize * 0.5f;
-                bool onMap = Mathf.Abs(m.x) < h + 14f && Mathf.Abs(m.y) < h + 14f;
+                bool onMap = Mathf.Abs(m.x) < MapWidth * 0.5f + 14f && Mathf.Abs(m.y) < MapHeight * 0.5f + 14f;
                 marker.gameObject.SetActive(onMap);
                 if (!onMap) continue;
                 var right = new Rect(m.x + 17f, m.y - 12f, width, 24f);
@@ -428,8 +383,8 @@ namespace TiffinRush.UI
         /// <summary>A label rect fits if it stays on the map and touches no marker but its own, and no other label.</summary>
         bool FitsLabel(Rect r, List<Rect> taken, int ownMarker)
         {
-            float h = MapSize * 0.5f;
-            if (r.xMin < -h + 2f || r.xMax > h - 2f || r.yMin < -h + 2f || r.yMax > h - 2f) return false;
+            float w = MapWidth * 0.5f, h = MapHeight * 0.5f;
+            if (r.xMin < -w + 2f || r.xMax > w - 2f || r.yMin < -h + 2f || r.yMax > h - 2f) return false;
             for (int k = 0; k < taken.Count; k++)
                 if (k != ownMarker && taken[k].Overlaps(r)) return false;
             return true;
@@ -444,14 +399,14 @@ namespace TiffinRush.UI
             StartNavigation();
         }
 
-        /// <summary>A place from the list: drops the pin on it and brings it into view.</summary>
+        /// <summary>Drops the pin on a place and brings it into view.</summary>
         public void SelectPlace(int placeIndex)
         {
             if (placeIndex < 0 || placeIndex >= places.Count) return;
             var place = places[placeIndex];
             SetPending(place.position, place.name);
             Vector2 m = ToMap(place.position);
-            if (Mathf.Abs(m.x) > MapSize * 0.4f || Mathf.Abs(m.y) > MapSize * 0.4f)
+            if (Mathf.Abs(m.x) > MapWidth * 0.4f || Mathf.Abs(m.y) > MapHeight * 0.4f)
             {
                 center = place.position;
                 ApplyView();
@@ -533,7 +488,7 @@ namespace TiffinRush.UI
             if (pad != null)
             {
                 Vector2 stick = pad.rightStick.ReadValue();
-                if (stick.sqrMagnitude > 0.04f) PanBy(-stick * MapSize * 0.6f * dt);
+                if (stick.sqrMagnitude > 0.04f) PanBy(-stick * MapHeight * 0.6f * dt);
                 float zoom = pad.rightTrigger.ReadValue() - pad.leftTrigger.ReadValue();
                 if (Mathf.Abs(zoom) > 0.1f) ZoomBy(zoom * 2.5f * dt, Vector2.zero);
                 if (pad.buttonWest.wasPressedThisFrame) DropPin(Vector2.zero);
@@ -547,10 +502,10 @@ namespace TiffinRush.UI
         }
 
         public Vector2 ToMap(Vector3 world) =>
-            new Vector2(world.x - center.x, world.z - center.z) / half * (MapSize * 0.5f);
+            new Vector2(world.x - center.x, world.z - center.z) * Scale;
 
         public Vector3 FromMap(Vector2 local) =>
-            new Vector3(center.x + local.x / (MapSize * 0.5f) * half, 0f, center.z + local.y / (MapSize * 0.5f) * half);
+            new Vector3(center.x + local.x / Scale, 0f, center.z + local.y / Scale);
 
         /// <summary>Called every frame while open (unscaled), keeps the player, route and texts current.</summary>
         public void Tick()
@@ -590,9 +545,7 @@ namespace TiffinRush.UI
                 orderDot.anchoredPosition = ToMap(target.transform.position);
                 float pulse = 24f + Mathf.Sin(Time.unscaledTime * 6f) * 4f;
                 orderDot.sizeDelta = new Vector2(pulse, pulse);
-                orderInfo.text = $"Order: {(pickup ? "pick up at" : "deliver to")} {UIFormat.Colored(target.displayName, UIPalette.Yellow)}";
             }
-            else orderInfo.text = UIFormat.Colored("No order right now.", UIPalette.TextDim);
 
             bool waypoint = gps && gps.HasWaypoint;
             pin.gameObject.SetActive(waypoint || hasPending);
@@ -609,7 +562,7 @@ namespace TiffinRush.UI
                 pin.sizeDelta = new Vector2(40f, 40f);
                 pinImage.color = PinColor;
             }
-            clearButton.interactable = waypoint || hasPending;
+            clearButton.gameObject.SetActive(waypoint || hasPending);
             startButton.gameObject.SetActive(hasPending);
 
             if (hasPending)
@@ -621,22 +574,17 @@ namespace TiffinRush.UI
                     float metres = roads.Plan(scooter.transform.position, pendingPosition, scratchRoute);
                     if (metres >= 0f) d = UIFormat.Distance(metres);
                 }
-                routeInfo.text = $"{pendingName}   {d}";
-                routeInfo.color = Color.white;
+                routeInfo.text = $"{pendingName}   {UIFormat.Colored(d, PinColor)}";
             }
             else if (waypoint)
             {
                 string d = gps.RouteDistance >= 0f ? UIFormat.Distance(gps.RouteDistance) : "";
-                routeInfo.text = $"Route to {gps.WaypointName}   {d}";
-                routeInfo.color = PinColor;
+                routeInfo.text = $"Route to {gps.WaypointName}   {UIFormat.Colored(d, PinColor)}";
             }
-            else if (target)
-            {
-                routeInfo.text = "GPS: following your order";
-                routeInfo.color = UIPalette.TextDim;
-            }
-            else routeInfo.text = "";
+            else routeInfo.text = UIFormat.Colored("Drag to move  \u00B7  scroll to zoom  \u00B7  hold on a road or place to drop a pin", new Color(0.85f, 0.87f, 0.9f));
             if (Time.unscaledTime < flashUntil) routeInfo.text = flashText;
+            infoPill.sizeDelta = new Vector2(Mathf.Min(MapWidth - 420f, routeInfo.preferredWidth + 40f), 44f);
+            infoPill.anchoredPosition = new Vector2(0f, hasPending ? 84f : 16f);
 
             DrawRoute(gps, target);
         }

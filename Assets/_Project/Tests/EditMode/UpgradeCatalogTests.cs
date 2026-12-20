@@ -62,12 +62,12 @@ namespace TiffinRush.Tests
         }
 
         [Test]
-        public void Petrol_IsInLitres_10KmPerLitre_1LitreTank_PumpPrice()
+        public void Petrol_IsInLitres_12KmPerLitre_1LitreTank_PumpPrice()
         {
             Assert.AreEqual("L", UpgradeCatalog.EnergyUnit(false));
             Assert.AreEqual(1f, UpgradeCatalog.TankCapacity(0, false));
-            Assert.AreEqual(10f, UpgradeCatalog.Efficiency(false));
-            Assert.AreEqual(10f, UpgradeCatalog.RangeKm(0, false), 0.001f);
+            Assert.AreEqual(12f, UpgradeCatalog.Efficiency(false));
+            Assert.AreEqual(12f, UpgradeCatalog.RangeKm(0, false), 0.001f);
             Assert.AreEqual(105, UpgradeCatalog.FullTankPrice(0, false));
             Assert.AreEqual(1.35f, UpgradeCatalog.TankCapacity(1, false), 0.001f, "Bigger tank: 1.35 L");
         }

@@ -167,11 +167,12 @@ namespace TiffinRush.UI
 
             labelBack = UIFactory.Panel(view, "Label", UIPalette.Panel, UIFactory.RoundedSmall);
             labelBack.rectTransform.Place(UIFactory.TopCenter, new Vector2(0f, -s - 6f), new Vector2(s + 8f, 38f));
+            labelBack.gameObject.SetActive(false); // the distance lives on the phone and the order card
             label = UIFactory.Text(labelBack.transform, "Text", "", 22f, Color.white, TextAlignmentOptions.Center, true);
             label.rectTransform.Stretch();
 
             turnBack = UIFactory.Panel(view, "Turn", UIPalette.Panel, UIFactory.RoundedSmall);
-            turnBack.rectTransform.Place(UIFactory.TopCenter, new Vector2(0f, -s - 48f), new Vector2(s + 8f, 40f));
+            turnBack.rectTransform.Place(UIFactory.TopCenter, new Vector2(0f, -s - 6f), new Vector2(s + 8f, 40f));
             turnText = UIFactory.Text(turnBack.transform, "Text", "", 22f, Color.white, TextAlignmentOptions.Center, true);
             turnText.rectTransform.Stretch(10f, 0f, 10f, 0f);
 
@@ -275,7 +276,6 @@ namespace TiffinRush.UI
 
             targetDot.gameObject.SetActive(false);
             targetArrow.gameObject.SetActive(false);
-            labelBack.gameObject.SetActive(hasNav);
             UpdateRoute(p, hasNav, navPos);
 
             // While a waypoint leads, the order still shows as a small dot when on screen.

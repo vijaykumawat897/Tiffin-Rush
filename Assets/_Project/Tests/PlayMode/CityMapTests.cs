@@ -134,7 +134,7 @@ namespace TiffinRush.Tests
         }
 
         [UnityTest]
-        public IEnumerator Map_OpensZoomedOnRider_ZoomsWithinLimits_PansAndRecenters()
+        public IEnumerator Map_OpensOnWholeCity_ZoomsWithinLimits_PansAndResets()
         {
             yield return Load();
             var map = GameUI.Instance.CityMap;
@@ -143,9 +143,10 @@ namespace TiffinRush.Tests
             yield return null;
 
             Assert.IsTrue(map.IsDefaultView, "Opens on the default view");
-            Assert.AreEqual(Mathf.Min(CityMapView.DefaultHalf, map.MaxHalf), map.ViewHalf, 0.01f);
+            Assert.AreEqual(map.MaxHalf, map.ViewHalf, 0.01f, "Opens on the whole city");
             Vector2 rider = map.ToMap(scooter.transform.position);
-            Assert.Less(Mathf.Max(Mathf.Abs(rider.x), Mathf.Abs(rider.y)), CityMapView.MapSize * 0.5f, "Rider is on screen");
+            Assert.Less(Mathf.Abs(rider.x), CityMapView.MapWidth * 0.5f, "Rider is on screen");
+            Assert.Less(Mathf.Abs(rider.y), CityMapView.MapHeight * 0.5f, "Rider is on screen");
 
             for (int i = 0; i < 30; i++) map.ZoomBy(1f, Vector2.zero);
             Assert.AreEqual(CityMapView.MinHalf, map.ViewHalf, 0.01f, "Zoom in stops at the limit");
@@ -154,6 +155,7 @@ namespace TiffinRush.Tests
             Assert.AreEqual(map.MaxHalf, map.ViewHalf, 0.01f, "Zoom out stops at the whole city");
 
             map.ResetView();
+            for (int i = 0; i < 4; i++) map.ZoomBy(1f, Vector2.zero);
             Vector3 before = map.ViewCenter;
             map.PanBy(new Vector2(-100f, 0f));
             Assert.Greater(map.ViewCenter.x, before.x, "Dragging left moves the view east");
@@ -165,7 +167,7 @@ namespace TiffinRush.Tests
             Assert.Less(Vector3.Distance(map.FromMap(cursor), under), 0.5f);
 
             map.ResetView();
-            Assert.IsTrue(map.IsDefaultView, "Recenter goes back to the rider");
+            Assert.IsTrue(map.IsDefaultView, "Reset view goes back to the whole city");
         }
 
         [UnityTest]

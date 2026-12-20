@@ -15,7 +15,7 @@ namespace TiffinRush.Vehicle
         [Tooltip("Energy of the scooter being ridden: petrol, or charge when electric.")]
         [Range(0f, 1f)] public float fuel = 1f;
         [Tooltip("Kilometres on a full tank at normal riding.")]
-        public float tankRangeKm = 10f;
+        public float tankRangeKm = 12f;
         [Tooltip("Tank size in litres (battery in kWh when electric).")]
         public float capacity = 1f;
         [Tooltip("Below this the HUD warns and the minimap shows the nearest pump.")]

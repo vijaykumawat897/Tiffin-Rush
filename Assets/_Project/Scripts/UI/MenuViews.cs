@@ -332,7 +332,7 @@ namespace TiffinRush.UI
         public bool Animating => animTime >= 0f && animTime < RowDelay * Labels.Length + CountTime;
 
         static readonly string[] Labels =
-            { "Deliveries", "Earned", "Fuel and repairs", "Take-home", "Average rating", "XP gained", "Level", "Wallet" };
+            { "Deliveries", "Earned", "Fuel, repairs, fines", "Take-home", "Average rating", "XP gained", "Level", "Wallet" };
 
         public SummaryView(RectTransform parent)
         {

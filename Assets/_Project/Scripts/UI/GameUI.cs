@@ -57,6 +57,7 @@ namespace TiffinRush.UI
 
             Hud = new HudView(root, minimap, helpAutoHideSeconds);
             Phone = new PhoneView(root, PlayNotify);
+            Hud.PhoneOpen = () => Phone.IsOpen;
             Summary = new SummaryView(root);
             Garage = new GarageView(root);
             CityMap = new CityMapView(root);
@@ -139,6 +140,8 @@ namespace TiffinRush.UI
             bool playing = state == GameState.Playing;
             if (Hud.Screen.Visible) Hud.Tick();
             Phone.Tick(playing);
+            // E / Q answer offers only while the phone is out.
+            if (DeliveryManager.Instance) DeliveryManager.Instance.PhoneOpen = playing && Phone.IsOpen;
             if (state == GameState.Garage) Garage.Tick();
             if (state == GameState.Map) CityMap.Tick();
             if (state == GameState.ShiftSummary)

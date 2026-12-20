@@ -60,6 +60,10 @@ namespace TiffinRush.Delivery
         [Tooltip("Must be slower than this (km/h) to pick up or hand over food.")]
         public float maxInteractSpeedKmh = 8f;
 
+        [Header("Cancelling")]
+        [Tooltip("Fine in rupees for dropping an order after accepting it.")]
+        public int cancelPenalty = 20;
+
         readonly List<Vector3> routeBuffer = new List<Vector3>();
 
         public State CurrentState { get; private set; }
@@ -105,6 +109,15 @@ namespace TiffinRush.Delivery
                 return null;
             }
         }
+
+        /// <summary>
+        /// Set by the UI: whether the phone is open. Offers are answered with E / Q only while it
+        /// is, so with the phone away E goes to the pump, garage or home instead.
+        /// </summary>
+        public bool PhoneOpen { get; set; } = true;
+
+        /// <summary>True when E / Q answer an order offer this frame.</summary>
+        public bool OfferTakesInput => CurrentState == State.OrderOffered && PhoneOpen;
 
         bool SlowEnough => scooter && scooter.SpeedKmh <= maxInteractSpeedKmh;
         bool AcceptingOrders => !ShiftManager.Instance || ShiftManager.Instance.AcceptingOrders;
@@ -158,8 +171,8 @@ namespace TiffinRush.Delivery
                 case State.OrderOffered:
                     OfferTimeLeft -= dt;
                     if (!AcceptingOrders) DropOffer("Shift is over. No more orders.");
-                    else if (GameInput.InteractPressed) AcceptCurrentOffer();
-                    else if (GameInput.DeclinePressed) DeclineCurrentOffer();
+                    else if (PhoneOpen && GameInput.InteractPressed) AcceptCurrentOffer();
+                    else if (PhoneOpen && GameInput.DeclinePressed) DeclineCurrentOffer();
                     else if (OfferTimeLeft <= 0f) DropOffer("Order missed. Another one will come.");
                     break;
 
@@ -242,6 +255,27 @@ namespace TiffinRush.Delivery
             CurrentOrder.restaurant.SetHighlighted(true);
             CurrentState = State.GoingToRestaurant;
             ShowMessage($"Order accepted. Ride to {CurrentOrder.restaurant.displayName}.", 3f);
+        }
+
+        /// <summary>Drops the accepted order for a fine (the phone's Cancel button).</summary>
+        public void CancelOrder()
+        {
+            if (!HasOrder) return;
+            CurrentOrder.restaurant.SetHighlighted(false);
+            CurrentOrder.customer.SetHighlighted(false);
+            int fine = 0;
+            var profile = RiderProfile.Instance;
+            if (profile)
+            {
+                fine = Mathf.Min(cancelPenalty, profile.Money);
+                if (fine > 0 && profile.TrySpend(fine))
+                {
+                    if (ShiftManager.Instance) ShiftManager.Instance.RecordFuelExpense(fine);
+                    profile.Save();
+                }
+            }
+            ShowMessage(fine > 0 ? $"Order cancelled. Fine ₹{fine}." : "Order cancelled.", 3f);
+            ScheduleNextOffer();
         }
 
         void DropOffer(string reason)

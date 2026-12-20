@@ -115,7 +115,7 @@ namespace TiffinRush.Tests
             string note = null;
             for (int i = 0; i < 3; i++) note = ScooterSetup.Instance.ApplyCrash(20f); // three hard crashes
             Assert.Less(profile.Condition, UpgradeCatalog.WornCondition);
-            Assert.IsNotNull(note, "A worn scooter should say so in the crash message");
+            Assert.IsNull(note, "The HUD shows the condition; the crash message stays short");
             Assert.Less(scooter.maxSpeedKmh, fullSpeed, "A worn scooter is slower");
 
             int cost = profile.RepairCost;

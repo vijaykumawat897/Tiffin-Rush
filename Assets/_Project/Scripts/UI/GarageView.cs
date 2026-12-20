@@ -297,8 +297,7 @@ namespace TiffinRush.UI
             float c = UpgradeCatalog.CrashDamageFactor(p.UpgradeLevel(UpgradeId.PaddedBox));
             SetStat(crash, c < 1f ? $"Spills {(1f - c) * 100f:0}% less" : "None", 0.1f + (1f - c) / 0.55f * 0.9f);
             float km = UpgradeCatalog.RangeKm(tank, electric);
-            string unit = UpgradeCatalog.EnergyUnit(electric);
-            SetStat(range, $"{UpgradeCatalog.TankCapacity(tank, electric):0.##} {unit}, {UpgradeCatalog.Efficiency(electric):0} km/{unit}: {km:0.#} km", km / 20.4f);
+            SetStat(range, $"{km:0.#} km on a full {(electric ? "charge" : "tank")}  ({UIFormat.Money(UpgradeCatalog.FullTankPrice(tank, electric))})", km / 20.4f);
 
             conditionValue.text = $"{p.Condition * 100f:0}%";
             conditionValue.color = UIPalette.ConditionColor(p.Condition);

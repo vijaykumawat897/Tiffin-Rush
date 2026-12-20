@@ -263,6 +263,51 @@ namespace TiffinRush.Tests
         }
 
         [UnityTest]
+        public IEnumerator Offer_NeedsThePhoneOpen_ForEAndQ()
+        {
+            yield return LoadScene();
+            var manager = DeliveryManager.Instance;
+            var phone = GameUI.Instance.Phone;
+            float t = 0f;
+            while (manager.CurrentState == DeliveryManager.State.WaitingForOrder && t < 10f)
+            {
+                t += Time.deltaTime;
+                yield return null;
+            }
+            yield return null;
+            Assert.IsTrue(manager.OfferTakesInput, "Phone popped up: E accepts");
+
+            phone.SetOpen(false); // rider puts the phone away without answering
+            yield return null;
+            Assert.AreEqual(DeliveryManager.State.OrderOffered, manager.CurrentState, "Still offered");
+            Assert.IsFalse(manager.OfferTakesInput, "Phone away: E goes to the pump instead");
+        }
+
+        [UnityTest]
+        public IEnumerator AcceptedOrder_CanBeCancelled_ForAFine()
+        {
+            yield return LoadScene();
+            var manager = DeliveryManager.Instance;
+            var profile = RiderProfile.Instance;
+            float t = 0f;
+            while (manager.CurrentState == DeliveryManager.State.WaitingForOrder && t < 10f)
+            {
+                t += Time.deltaTime;
+                yield return null;
+            }
+            manager.AcceptCurrentOffer();
+            profile.DebugGrant(100, 0);
+            int money = profile.Money;
+            int spentBefore = ShiftManager.Instance.Stats.fuelSpent;
+            manager.CancelOrder();
+            Assert.AreEqual(DeliveryManager.State.WaitingForOrder, manager.CurrentState);
+            Assert.AreEqual(money - manager.cancelPenalty, profile.Money, "Rs 20 fine");
+            Assert.AreEqual(20, manager.cancelPenalty);
+            Assert.AreEqual(spentBefore + 20, ShiftManager.Instance.Stats.fuelSpent, "The fine counts as a shift cost");
+            yield return null;
+        }
+
+        [UnityTest]
         public IEnumerator Gps_RoutesToRestaurant_AlongTheRoads()
         {
             yield return LoadScene();

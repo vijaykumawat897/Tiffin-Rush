@@ -154,7 +154,7 @@ namespace TiffinRush.Core
 
         // Fuel is in real units so riders can relate: petrol in litres, charge in kWh.
         // Distances in the game city are short, so a 1 litre tank is plenty for a shift or two.
-        public const float PetrolKmPerLitre = 10f;
+        public const float PetrolKmPerLitre = 12f;
         public const float PetrolTankLitres = 1f;
         public const float PetrolPricePerLitre = 105f;   // about the pump price in Jaipur
         public const float ElectricKmPerKwh = 6f;
