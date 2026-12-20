@@ -173,7 +173,7 @@ namespace TiffinRush.Delivery
                     if (!AcceptingOrders) DropOffer("Shift is over. No more orders.");
                     else if (PhoneOpen && GameInput.InteractPressed) AcceptCurrentOffer();
                     else if (PhoneOpen && GameInput.DeclinePressed) DeclineCurrentOffer();
-                    else if (OfferTimeLeft <= 0f) DropOffer("Order missed. Another one will come.");
+                    else if (OfferTimeLeft <= 0f) DropOffer("Order missed.");
                     break;
 
                 case State.GoingToRestaurant:

@@ -73,6 +73,24 @@ namespace TiffinRush.Tests
             yield return new WaitForSecondsRealtime(0.8f);
             Capture(ui, cam, "ui_riding_order.png");
 
+            // Fuel card: blinking red under 5%, then OUT OF FUEL.
+            var tank = Object.FindFirstObjectByType<TiffinRush.Vehicle.ScooterFuel>();
+            tank.fuel = 0.04f;
+            float until = Time.unscaledTime + 1.2f;
+            float strongest = 0f;
+            while (Time.unscaledTime < until)
+            {
+                var blink = ui.transform.GetComponentsInChildren<UnityEngine.UI.Image>(true);
+                foreach (var img in blink) if (img.name == "Blink") strongest = Mathf.Max(strongest, img.color.a);
+                yield return null;
+            }
+            Assert.Greater(strongest, 0.5f, "Fuel card blinks hard under 5%");
+            tank.fuel = 0f;
+            yield return null;
+            yield return null;
+            Capture(ui, cam, "ui_out_of_fuel.png");
+            tank.fuel = 1f;
+
             // Close-up of traffic: put the scooter 9 m behind a vehicle driving along a lane.
             TrafficCar lead = null;
             for (float w = 0f; w < 8f && !lead; w += 0.25f)

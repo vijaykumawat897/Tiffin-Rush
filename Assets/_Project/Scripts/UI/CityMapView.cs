@@ -24,7 +24,7 @@ namespace TiffinRush.UI
         public Selectable FirstButton => backButton;
 
         /// <summary>Map size on screen (reference pixels).</summary>
-        public const float MapWidth = 1820f, MapHeight = 980f;
+        public const float MapWidth = 980f, MapHeight = 980f;
         const int MaxRouteSegments = 120;
         /// <summary>Closest zoom: this many metres from the map's centre to its edge.</summary>
         public const float MinHalf = 45f;
@@ -153,9 +153,9 @@ namespace TiffinRush.UI
             var n = UIFactory.Text(nBack.transform, "N", "N", 24f, Color.white, TextAlignmentOptions.Center, true);
             n.rectTransform.Stretch();
 
-            // Bottom centre: how to use it, or what the pin / route is (above "Start navigation" when it shows).
+            // Top centre, between the N badge and the Ride button: how to use it, or what the pin / route is.
             var infoBack = UIFactory.Panel(mapRect, "Info", new Color(0.08f, 0.09f, 0.11f, 0.85f), UIFactory.RoundedSmall);
-            infoPill = infoBack.rectTransform.Place(UIFactory.BottomCenter, new Vector2(0f, 16f), new Vector2(760f, 44f));
+            infoPill = infoBack.rectTransform.Place(UIFactory.TopCenter, new Vector2(0f, -16f), new Vector2(600f, 44f));
             routeInfo = UIFactory.Text(infoPill, "Text", "", 20f, Color.white, TextAlignmentOptions.Center, true);
             routeInfo.rectTransform.Stretch(16f, 0f, 16f, 0f);
 
@@ -581,10 +581,9 @@ namespace TiffinRush.UI
                 string d = gps.RouteDistance >= 0f ? UIFormat.Distance(gps.RouteDistance) : "";
                 routeInfo.text = $"Route to {gps.WaypointName}   {UIFormat.Colored(d, PinColor)}";
             }
-            else routeInfo.text = UIFormat.Colored("Drag to move  \u00B7  scroll to zoom  \u00B7  hold on a road or place to drop a pin", new Color(0.85f, 0.87f, 0.9f));
+            else routeInfo.text = UIFormat.Colored("Drag  \u00B7  scroll to zoom  \u00B7  hold to drop a pin", new Color(0.85f, 0.87f, 0.9f));
             if (Time.unscaledTime < flashUntil) routeInfo.text = flashText;
-            infoPill.sizeDelta = new Vector2(Mathf.Min(MapWidth - 420f, routeInfo.preferredWidth + 40f), 44f);
-            infoPill.anchoredPosition = new Vector2(0f, hasPending ? 84f : 16f);
+            infoPill.sizeDelta = new Vector2(Mathf.Min(MapWidth - 360f, routeInfo.preferredWidth + 40f), 44f);
 
             DrawRoute(gps, target);
         }

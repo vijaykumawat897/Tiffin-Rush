@@ -33,7 +33,10 @@ namespace TiffinRush.UI
 
         TextMeshProUGUI speed, fuelValue, fuelWarning;
         UIBar fuelBar;
-        TextMeshProUGUI fuelLabel;
+        TextMeshProUGUI fuelLabel, fuelOut;
+        Image fuelBlink;
+        // Low-fuel blinking: a few blinks at 20% and 15%, nonstop under 10%, harder under 5%.
+        float lastFuel01 = 1f, blinkUntil;
 
         Image promptBack;
         TextMeshProUGUI promptText;
@@ -84,8 +87,11 @@ namespace TiffinRush.UI
                 .Place(UIFactory.TopLeft, new Vector2(24f, -194f), new Vector2(330f, 58f));
             clock = UIFactory.Text(clockCard, "Time", "", 28f, UIPalette.Text, bold: true);
             clock.rectTransform.Stretch(20f, 0f, 150f, 0f);
-            clockTag = UIFactory.Text(clockCard, "Tag", "", 18f, UIPalette.TextDim, TextAlignmentOptions.Right, true);
-            clockTag.rectTransform.Stretch(120f, 0f, 18f, 0f);
+            clockTag = UIFactory.Text(clockCard, "Tag", "", 15f, UIPalette.TextDim, TextAlignmentOptions.Right, true);
+            clockTag.rectTransform.Stretch(176f, 0f, 16f, 0f);
+            clockTag.enableAutoSizing = true; // long rush names shrink instead of running into the time
+            clockTag.fontSizeMin = 11f;
+            clockTag.fontSizeMax = 15f;
         }
 
         void BuildOrderCard(RectTransform root)
@@ -138,6 +144,13 @@ namespace TiffinRush.UI
             // Same width as the speed card: "Fuel   62% · 7.4 km" over a full-width bar.
             var fuelCard = UIFactory.Panel(root, "Fuel", UIPalette.Panel).rectTransform
                 .Place(UIFactory.BottomRight, new Vector2(-24f, 150f), new Vector2(240f, 66f));
+            fuelBlink = UIFactory.Panel(fuelCard, "Blink", UIPalette.Red);
+            fuelBlink.rectTransform.Stretch();
+            fuelBlink.raycastTarget = false;
+            fuelBlink.color = Color.clear;
+            fuelOut = UIFactory.Text(fuelCard, "Out", "OUT OF FUEL", 24f, UIPalette.Red, TextAlignmentOptions.Center, true);
+            fuelOut.rectTransform.Stretch();
+            fuelOut.gameObject.SetActive(false);
             fuelLabel = UIFactory.Text(fuelCard, "Label", "Fuel", 20f, UIPalette.Text, bold: true);
             fuelLabel.rectTransform.TopStrip(8f, 28f, 14f, 120f);
             fuelValue = UIFactory.Text(fuelCard, "Value", "", 18f, UIPalette.Text, TextAlignmentOptions.Right);
@@ -145,7 +158,7 @@ namespace TiffinRush.UI
             fuelBar = UIFactory.Bar(fuelCard, "Bar", UIPalette.Green);
             fuelBar.Root.TopStrip(42f, 12f, 14f, 14f);
 
-            // One line above the fuel card: low fuel first, else the scooter's condition.
+            // One line above the fuel card: the scooter's condition.
             fuelWarning = UIFactory.Text(root, "Fuel Warning", "", 21f, UIPalette.Red, TextAlignmentOptions.Right, true);
             fuelWarning.rectTransform.Place(UIFactory.BottomRight, new Vector2(-28f, 222f), new Vector2(620f, 34f));
             fuelWarning.outlineWidth = 0.2f;
@@ -299,23 +312,42 @@ namespace TiffinRush.UI
             fuelBar.Set(fuel.Fuel01, c);
             fuelValue.text = $"{fuel.Fuel01 * 100f:0}% · {fuel.RangeLeftKm:0.0} km";
             fuelLabel.text = fuel.EnergyName;
+            UpdateFuelBlink();
             var profile = RiderProfile.Instance;
-            if (fuel.IsEmpty)
-            {
-                fuelWarning.text = fuel.IsElectric ? "OUT OF CHARGE - push to a pump, they have chargers (blue on the map)" : "OUT OF FUEL - push to a pump (blue on the map)";
-                fuelWarning.color = UIPalette.Red;
-            }
-            else if (fuel.IsLow)
-            {
-                fuelWarning.text = fuel.IsElectric ? "Low battery - charge at a pump (blue on the map)" : "Low fuel - find a pump (blue on the map)";
-                fuelWarning.color = UIPalette.Orange;
-            }
-            else if (profile && profile.Condition < 0.995f)
+            if (profile && profile.Condition < 0.995f)
             {
                 fuelWarning.text = $"Scooter: {profile.Condition * 100f:0}%";
                 fuelWarning.color = UIPalette.ConditionColor(profile.Condition);
             }
             else fuelWarning.text = "";
+        }
+
+        /// <summary>
+        /// Low fuel shows on the card itself: 3 blinks when it drops under 20%, 3 more under 15%,
+        /// nonstop under 10%, faster and stronger under 5%. Empty: the card just says OUT OF FUEL.
+        /// </summary>
+        void UpdateFuelBlink()
+        {
+            float f = fuel.Fuel01, now = Time.unscaledTime;
+            const float Period = 0.6f;
+            if ((lastFuel01 >= 0.20f && f < 0.20f) || (lastFuel01 >= 0.15f && f < 0.15f)) blinkUntil = now + 3f * Period;
+            lastFuel01 = f;
+
+            bool empty = fuel.IsEmpty;
+            fuelOut.gameObject.SetActive(empty);
+            fuelOut.text = fuel.IsElectric ? "OUT OF CHARGE" : "OUT OF FUEL";
+            fuelLabel.gameObject.SetActive(!empty);
+            fuelValue.gameObject.SetActive(!empty);
+            fuelBar.Root.gameObject.SetActive(!empty);
+
+            float strength = 0f, period = Period;
+            if (empty) strength = 0f;
+            else if (f < 0.05f) { strength = 0.85f; period = 0.35f; }
+            else if (f < 0.10f || now < blinkUntil) strength = 0.55f;
+            float wave = strength > 0f ? Mathf.Clamp01(Mathf.Sin(now / period * Mathf.PI * 2f) * 0.5f + 0.5f) : 0f;
+            var c = UIPalette.Red;
+            c.a = strength * wave;
+            fuelBlink.color = c;
         }
 
         void UpdatePromptAndToast()
