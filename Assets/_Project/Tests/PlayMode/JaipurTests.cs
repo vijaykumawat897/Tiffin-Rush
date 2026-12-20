@@ -314,8 +314,15 @@ namespace TiffinRush.Tests
 
             GameFlow.Instance.OpenMap();
             yield return new WaitForSecondsRealtime(0.4f);
-            UIScreenshotTests.Capture(ui, cam, "jaipur_city_map.png"); // default: zoomed on the rider
             var map = ui.CityMap;
+            UIScreenshotTests.Capture(ui, cam, "jaipur_city_map.png"); // default: the whole city
+            map.ToggleHelpForTests();
+            map.Tick();
+            Assert.IsTrue(map.HelpVisible, "? shows the help card");
+            UIScreenshotTests.Capture(ui, cam, "jaipur_city_map_help.png");
+            map.ToggleHelpForTests();
+            map.Tick();
+            Assert.IsFalse(map.HelpVisible);
             map.DropPin(map.ToMap(map.Places[0].position)); // long press on the first restaurant
             yield return new WaitForSecondsRealtime(0.2f);
             UIScreenshotTests.Capture(ui, cam, "jaipur_city_map_pin.png");

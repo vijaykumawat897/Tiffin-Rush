@@ -121,11 +121,10 @@ namespace TiffinRush.UI
                     UIFactory.Select(Summary.FirstButton);
                     break;
                 case GameState.Map:
-                    Phone.SetOpen(false);
+                    // The phone only tucks away while the map is up; it comes back if it was open.
                     UIFactory.Select(CityMap.FirstButton);
                     break;
                 case GameState.Garage:
-                    Phone.SetOpen(false);
                     Garage.Open();
                     UIFactory.Select(Garage.FirstButton);
                     break;

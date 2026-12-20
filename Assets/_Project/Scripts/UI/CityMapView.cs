@@ -21,7 +21,7 @@ namespace TiffinRush.UI
     public class CityMapView
     {
         public readonly UIScreen Screen;
-        public Selectable FirstButton => backButton;
+        public Selectable FirstButton => null; // nothing to select: the map is driven by mouse, keys and sticks
 
         /// <summary>Map size on screen (reference pixels).</summary>
         public const float MapWidth = 980f, MapHeight = 980f;
@@ -48,7 +48,9 @@ namespace TiffinRush.UI
         readonly RectTransform mapRect, markerLayer, routeLayer, infoPill;
         readonly RawImage mapImage;
         readonly TextMeshProUGUI routeInfo;
-        readonly Button clearButton, backButton, startButton, recenterButton, zoomInButton, zoomOutButton;
+        readonly Button clearButton, startButton, recenterButton, zoomInButton, zoomOutButton, helpButton;
+        readonly GameObject helpCard;
+        float helpUntil;
         readonly RectTransform playerArrow, pin, orderDot, pressRing;
         readonly Image orderDotImage, pinImage, pressRingImage;
         readonly MapClickHandler input;
@@ -153,19 +155,35 @@ namespace TiffinRush.UI
             var n = UIFactory.Text(nBack.transform, "N", "N", 24f, Color.white, TextAlignmentOptions.Center, true);
             n.rectTransform.Stretch();
 
-            // Top centre, between the N badge and the Ride button: how to use it, or what the pin / route is.
+            // Top centre: the dropped pin or the active route (hidden when there is neither).
             var infoBack = UIFactory.Panel(mapRect, "Info", new Color(0.08f, 0.09f, 0.11f, 0.85f), UIFactory.RoundedSmall);
             infoPill = infoBack.rectTransform.Place(UIFactory.TopCenter, new Vector2(0f, -16f), new Vector2(600f, 44f));
             routeInfo = UIFactory.Text(infoPill, "Text", "", 20f, Color.white, TextAlignmentOptions.Center, true);
             routeInfo.rectTransform.Stretch(16f, 0f, 16f, 0f);
 
-            // Top right: close, then zoom.
-            backButton = DarkButton("Ride  (M)", () => GameFlow.Instance?.CloseMap(), 22f);
-            ((RectTransform)backButton.transform).Place(UIFactory.TopRight, new Vector2(-12f, -12f), new Vector2(150f, 52f));
-            zoomInButton = DarkButton("+", () => ZoomBy(1f, Vector2.zero), 34f);
-            ((RectTransform)zoomInButton.transform).Place(UIFactory.TopRight, new Vector2(-12f, -76f), new Vector2(56f, 56f));
-            zoomOutButton = DarkButton("-", () => ZoomBy(-1f, Vector2.zero), 34f);
-            ((RectTransform)zoomOutButton.transform).Place(UIFactory.TopRight, new Vector2(-12f, -138f), new Vector2(56f, 56f));
+            // "?" under the N badge: how to use the map, shown in the middle for 5 seconds.
+            helpButton = GlassButton("?", ToggleHelp, 24f);
+            ((RectTransform)helpButton.transform).Place(UIFactory.TopLeft, new Vector2(12f, -60f), new Vector2(40f, 40f));
+            var helpBack = UIFactory.Panel(mapRect, "Help Card", new Color(0.09f, 0.10f, 0.13f, 1f));
+            helpBack.rectTransform.Place(UIFactory.Center, Vector2.zero, new Vector2(560f, 230f));
+            helpBack.raycastTarget = false;
+            var helpText = UIFactory.Text(helpBack.transform, "Text",
+                $"{UIFormat.Colored("Drag", UIPalette.Yellow)} to move the map\n" +
+                $"{UIFormat.Colored("Scroll", UIPalette.Yellow)} or {UIFormat.Colored("+ / -", UIPalette.Yellow)} to zoom\n" +
+                $"{UIFormat.Colored("Hold", UIPalette.Yellow)} on a road or place to drop a pin\n" +
+                $"Press {UIFormat.Colored("M", UIPalette.Yellow)} again to close the map",
+                22f, Color.white, TextAlignmentOptions.Center);
+            helpText.lineSpacing = 18f;
+            helpText.raycastTarget = false;
+            helpText.rectTransform.Stretch(20f, 16f, 20f, 16f);
+            helpCard = helpBack.gameObject;
+            helpCard.SetActive(false);
+
+            // Top right: zoom.
+            zoomInButton = GlassButton("+", () => ZoomBy(1f, Vector2.zero), 34f);
+            ((RectTransform)zoomInButton.transform).Place(UIFactory.TopRight, new Vector2(-12f, -12f), new Vector2(52f, 52f));
+            zoomOutButton = GlassButton("-", () => ZoomBy(-1f, Vector2.zero), 34f);
+            ((RectTransform)zoomOutButton.transform).Place(UIFactory.TopRight, new Vector2(-12f, -70f), new Vector2(52f, 52f));
 
             // Bottom: clear (left), start navigation (centre), reset view (right). Each shows only when it does something.
             clearButton = DarkButton("Clear route", ClearRoute, 22f);
@@ -175,6 +193,29 @@ namespace TiffinRush.UI
             recenterButton = UIFactory.Button(mapRect, "Reset view", ResetView, 22f, true);
             ((RectTransform)recenterButton.transform).Place(UIFactory.BottomRight, new Vector2(-12f, 12f), new Vector2(180f, 54f));
         }
+
+        /// <summary>See-through dark button like the N badge.</summary>
+        Button GlassButton(string label, Action onClick, float fontSize)
+        {
+            var b = DarkButton(label, onClick, fontSize);
+            b.GetComponent<Image>().color = Color.black;
+            var c = b.colors;
+            c.normalColor = new Color(1f, 1f, 1f, 0.6f);
+            c.highlightedColor = c.selectedColor = new Color(1f, 1f, 1f, 0.8f);
+            c.pressedColor = new Color(1f, 1f, 1f, 0.95f);
+            c.disabledColor = new Color(1f, 1f, 1f, 0.35f);
+            b.colors = c;
+            return b;
+        }
+
+        void ToggleHelp()
+        {
+            UIFactory.Deselect();
+            helpUntil = Time.unscaledTime < helpUntil ? 0f : Time.unscaledTime + 5f;
+        }
+
+        public bool HelpVisible => helpCard.activeSelf;
+        public void ToggleHelpForTests() => ToggleHelp();
 
         /// <summary>Solid dark button that shows up on the light map (plain buttons are see-through).</summary>
         Button DarkButton(string label, Action onClick, float fontSize)
@@ -207,6 +248,7 @@ namespace TiffinRush.UI
         public void Close()
         {
             hasPending = false;
+            helpUntil = 0f;
             if (mapCamera) mapCamera.enabled = false;
         }
 
@@ -581,8 +623,10 @@ namespace TiffinRush.UI
                 string d = gps.RouteDistance >= 0f ? UIFormat.Distance(gps.RouteDistance) : "";
                 routeInfo.text = $"Route to {gps.WaypointName}   {UIFormat.Colored(d, PinColor)}";
             }
-            else routeInfo.text = UIFormat.Colored("Drag  \u00B7  scroll to zoom  \u00B7  hold to drop a pin", new Color(0.85f, 0.87f, 0.9f));
+            else routeInfo.text = "";
             if (Time.unscaledTime < flashUntil) routeInfo.text = flashText;
+            infoPill.gameObject.SetActive(routeInfo.text.Length > 0);
+            helpCard.SetActive(Time.unscaledTime < helpUntil);
             infoPill.sizeDelta = new Vector2(Mathf.Min(MapWidth - 360f, routeInfo.preferredWidth + 40f), 44f);
 
             DrawRoute(gps, target);

@@ -263,6 +263,19 @@ namespace TiffinRush.Tests
         }
 
         [UnityTest]
+        public IEnumerator Phone_StaysOpen_AfterTheMapCloses()
+        {
+            yield return LoadScene();
+            var phone = GameUI.Instance.Phone;
+            phone.SetOpen(true);
+            GameFlow.Instance.OpenMap();
+            yield return null;
+            GameFlow.Instance.CloseMap();
+            yield return null;
+            Assert.IsTrue(phone.IsOpen, "Only the player puts the phone away");
+        }
+
+        [UnityTest]
         public IEnumerator Offer_NeedsThePhoneOpen_ForEAndQ()
         {
             yield return LoadScene();

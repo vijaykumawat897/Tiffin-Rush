@@ -324,12 +324,12 @@ namespace TiffinRush.UI
 
         /// <summary>
         /// Low fuel shows on the card itself: 3 blinks when it drops under 20%, 3 more under 15%,
-        /// nonstop under 10%, faster and stronger under 5%. Empty: the card just says OUT OF FUEL.
+        /// nonstop under 10%, faster (but softer) under 5%. Empty: the card just says OUT OF FUEL.
         /// </summary>
         void UpdateFuelBlink()
         {
             float f = fuel.Fuel01, now = Time.unscaledTime;
-            const float Period = 0.6f;
+            const float Period = 0.85f;
             if ((lastFuel01 >= 0.20f && f < 0.20f) || (lastFuel01 >= 0.15f && f < 0.15f)) blinkUntil = now + 3f * Period;
             lastFuel01 = f;
 
@@ -342,8 +342,8 @@ namespace TiffinRush.UI
 
             float strength = 0f, period = Period;
             if (empty) strength = 0f;
-            else if (f < 0.05f) { strength = 0.85f; period = 0.35f; }
-            else if (f < 0.10f || now < blinkUntil) strength = 0.55f;
+            else if (f < 0.05f) { strength = 0.55f; period = 0.55f; }
+            else if (f < 0.10f || now < blinkUntil) strength = 0.68f;
             float wave = strength > 0f ? Mathf.Clamp01(Mathf.Sin(now / period * Mathf.PI * 2f) * 0.5f + 0.5f) : 0f;
             var c = UIPalette.Red;
             c.a = strength * wave;
