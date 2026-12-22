@@ -24,6 +24,7 @@ namespace TiffinRush.Tests
         [SetUp]
         public void SetUp()
         {
+            PedestrianManager.CountOverride = 0; // empty footpaths: PedestrianTests covers people
             SaveSystem.PathOverride = Path.Combine(Application.temporaryCachePath, "playmode_test_save.json");
             GameFlow.StartOnMainMenuOverride = false; // most tests start riding straight away
             TrafficManager.CountOverride = 0; // riding tests need empty roads; TrafficTests covers traffic
@@ -33,6 +34,7 @@ namespace TiffinRush.Tests
         [TearDown]
         public void TearDown()
         {
+            PedestrianManager.CountOverride = null;
             Time.timeScale = 1f;
             SaveSystem.Delete();
             SaveSystem.PathOverride = null;

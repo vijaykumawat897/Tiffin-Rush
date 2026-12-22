@@ -1,0 +1,235 @@
+using System.Collections;
+using System.IO;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.TestTools;
+using TiffinRush.Core;
+using TiffinRush.Delivery;
+using TiffinRush.Traffic;
+using TiffinRush.Vehicle;
+
+namespace TiffinRush.Tests
+{
+    /// <summary>People on the footpaths: walking, crossing, the horn, and getting hit.</summary>
+    public class PedestrianTests
+    {
+        [SetUp]
+        public void SetUp()
+        {
+            SaveSystem.PathOverride = Path.Combine(Application.temporaryCachePath, "pedestrian_test_save.json");
+            SaveSystem.Delete();
+            GameFlow.StartOnMainMenuOverride = false;
+            TrafficManager.CountOverride = 0;
+            PedestrianManager.CountOverride = 20;
+            PedestrianManager.PedestriansHit = 0;
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            Time.timeScale = 1f;
+            SaveSystem.Delete();
+            SaveSystem.PathOverride = null;
+            GameFlow.StartOnMainMenuOverride = null;
+            TrafficManager.CountOverride = null;
+            PedestrianManager.CountOverride = null;
+        }
+
+        static IEnumerator Load(string scene)
+        {
+            SceneManager.LoadScene(scene);
+            yield return null;
+            yield return null;
+        }
+
+        static float Lateral(PedestrianManager m, int edge, Vector3 p)
+        {
+            Vector3 a = m.SidePoint(edge, 1, 0f), b = m.SidePoint(edge, 1, 1f);
+            Vector3 dir = b - a;
+            dir.y = 0f;
+            dir.Normalize();
+            Vector3 centre = a - new Vector3(dir.z, 0f, -dir.x) * m.Offset(edge); // back to the road's centre line
+            Vector3 to = p - centre;
+            to.y = 0f;
+            return Vector3.Dot(to, new Vector3(dir.z, 0f, -dir.x));
+        }
+
+        // A long straight road with footpaths both sides, and someone in the middle of it.
+        static (int edge, float d) LongRoad(PedestrianManager m)
+        {
+            int best = -1;
+            float bestLen = 0f;
+            for (int e = 0; e < m.Roads.edges.Count; e++)
+            {
+                if (!m.Valid(e, 1) || !m.Valid(e, -1)) continue;
+                float len = m.EndD(e) - m.StartD(e);
+                if (len > bestLen) { best = e; bestLen = len; }
+            }
+            Assert.GreaterOrEqual(best, 0, "A road with footpaths both sides");
+            return (best, (m.StartD(best) + m.EndD(best)) * 0.5f);
+        }
+
+        static void ParkScooter(ScooterController scooter, Vector3 at, Quaternion rotation, Vector3 velocity)
+        {
+            var rb = scooter.GetComponent<Rigidbody>();
+            at.y = Mathf.Max(at.y, 0.05f);
+            rb.position = at;
+            rb.rotation = rotation;
+            scooter.transform.SetPositionAndRotation(at, rotation);
+            rb.linearVelocity = velocity;
+            rb.angularVelocity = Vector3.zero;
+        }
+
+        [UnityTest]
+        public IEnumerator People_WalkTheFootpaths()
+        {
+            yield return Load("Prototype");
+            var m = PedestrianManager.Instance;
+            Assert.IsNotNull(m, "The town has pedestrians");
+            Assert.AreEqual(20, m.People.Count);
+            var start = new Vector3[m.People.Count];
+            for (int i = 0; i < start.Length; i++) start[i] = m.People[i].transform.position;
+
+            yield return new WaitForSeconds(4f);
+            int moved = 0, walkers = 0;
+            for (int i = 0; i < start.Length; i++)
+            {
+                var p = m.People[i];
+                if (Vector3.Distance(start[i], p.transform.position) > 1.5f) moved++;
+                if (!p.Walking) continue;
+                walkers++;
+                float side = Lateral(m, p.Edge, p.transform.position);
+                Assert.AreEqual(m.Offset(p.Edge) * p.Side, side, 0.4f, "Walking down the middle of the footpath");
+                Assert.Greater(p.transform.position.y, 0.1f, "Up on the raised footpath, not in the road");
+            }
+            Assert.GreaterOrEqual(moved, 15, "People are walking");
+            Assert.Greater(walkers, 5);
+
+            // How it looks at street level.
+            var someone = m.People[0];
+            var cam = new GameObject("Street Shot").AddComponent<Camera>();
+            cam.transform.position = someone.transform.position - someone.transform.forward * 7f + Vector3.up * 2.2f + someone.transform.right * 2f;
+            cam.transform.LookAt(someone.transform.position + Vector3.up * 1f);
+            UIScreenshotTests.Capture(TiffinRush.UI.GameUI.Instance, cam, "pedestrians_street.png");
+            Object.Destroy(cam.gameObject);
+        }
+
+        [UnityTest]
+        public IEnumerator Crossing_WaitsForAGap_ThenCrosses()
+        {
+            yield return Load("Prototype");
+            var m = PedestrianManager.Instance;
+            var scooter = Object.FindFirstObjectByType<ScooterController>();
+            var (edge, d) = LongRoad(m);
+            var p = m.People[0];
+            m.Place(p, edge, 1, d, true);
+
+            // A scooter racing down the road towards the crossing: not safe.
+            Vector3 here = m.SidePoint(edge, 1, d), there = m.SidePoint(edge, -1, d);
+            Vector3 road = m.SidePoint(edge, 1, d + 1f) - here;
+            road.y = 0f;
+            road.Normalize();
+            Vector3 lane = (here + there) * 0.5f - road * 15f;
+            ParkScooter(scooter, lane, Quaternion.LookRotation(road), road * 10f);
+            Assert.IsFalse(m.ClearToCross(here, there), "A fast scooter heading for the crossing");
+            ParkScooter(scooter, lane - road * 60f, Quaternion.LookRotation(road), Vector3.zero);
+            yield return new WaitForFixedUpdate();
+            Assert.IsTrue(m.ClearToCross(here, there), "Nothing coming");
+
+            p.CrossNow();
+            float waited = 0f;
+            bool wasCrossing = false;
+            while (waited < 12f && (p.Side == 1 || !p.Walking))
+            {
+                wasCrossing |= p.Crossing;
+                waited += Time.deltaTime;
+                yield return null;
+            }
+            Assert.IsTrue(wasCrossing, "They walked out onto the road");
+            Assert.AreEqual(-1, p.Side, "and reached the far footpath");
+            Assert.AreEqual(-m.Offset(edge), Lateral(m, edge, p.transform.position), 0.5f);
+        }
+
+        [UnityTest]
+        public IEnumerator Horn_HurriesSomeoneAcross()
+        {
+            yield return Load("Prototype");
+            var m = PedestrianManager.Instance;
+            var scooter = Object.FindFirstObjectByType<ScooterController>();
+            var (edge, d) = LongRoad(m);
+            var p = m.People[0];
+            m.Place(p, edge, 1, d, true);
+            p.CrossNow();
+            float waited = 0f;
+            while (!p.Crossing && waited < 10f) { waited += Time.deltaTime; yield return null; }
+            Assert.IsTrue(p.Crossing);
+            float walking = p.WalkSpeed;
+
+            m.Honk(p.transform.position - p.transform.forward * 6f, p.transform.forward);
+            Assert.IsTrue(p.Hurrying, "The horn hurries them");
+            yield return new WaitForFixedUpdate();
+            yield return new WaitForFixedUpdate();
+            Assert.Greater(p.CurrentSpeed, walking * 1.8f, "They run the rest of the way");
+        }
+
+        [UnityTest]
+        public IEnumerator Hitting_Someone_KnocksThemDown_WithAFine()
+        {
+            yield return Load("Prototype");
+            var m = PedestrianManager.Instance;
+            var scooter = Object.FindFirstObjectByType<ScooterController>();
+            var profile = RiderProfile.Instance;
+            var (edge, d) = LongRoad(m);
+            var p = m.People[0];
+            m.Place(p, edge, 1, d, true);
+            yield return new WaitForFixedUpdate();
+
+            int money = profile.Money, ratings = profile.RatingCount;
+            Vector3 heading = p.transform.forward;
+            ParkScooter(scooter, p.transform.position - heading * 4f + Vector3.up * 0.05f, Quaternion.LookRotation(heading), heading * 8f);
+            float waited = 0f;
+            while (!p.IsDown && waited < 2f) { waited += Time.deltaTime; yield return null; }
+            Assert.IsTrue(p.IsDown, "Knocked down");
+            yield return new WaitForSeconds(0.45f);
+            Assert.AreEqual(1, PedestrianManager.PedestriansHit);
+            Assert.AreEqual(money - m.hitFine, profile.Money, "A fine");
+            Assert.AreEqual(ratings + 1, profile.RatingCount, "and a 1-star complaint");
+            StringAssert.Contains("pedestrian", DeliveryManager.Instance.Message);
+
+            // They get up once the scooter has gone.
+            ParkScooter(scooter, scooter.transform.position + heading * 30f, scooter.transform.rotation, Vector3.zero);
+            waited = 0f;
+            while (p.IsDown && waited < 8f) { waited += Time.deltaTime; yield return null; }
+            Assert.IsFalse(p.IsDown, "Back on their feet");
+        }
+
+        [UnityTest]
+        public IEnumerator Jaipur_PeopleWalkClearOfBuildings()
+        {
+            PedestrianManager.CountOverride = 60;
+            yield return Load("Jaipur");
+            var m = PedestrianManager.Instance;
+            Assert.IsNotNull(m);
+            Assert.AreEqual(60, m.People.Count);
+            yield return new WaitForSeconds(3f);
+            int clear = 0;
+            foreach (var p in m.People)
+            {
+                bool inBuilding = false;
+                foreach (var c in Physics.OverlapSphere(p.transform.position + Vector3.up, 0.2f, ~0, QueryTriggerInteraction.Ignore))
+                    if (c.name == "Building") inBuilding = true;
+                if (!inBuilding) clear++;
+            }
+            Assert.GreaterOrEqual(clear, 57, "Footpaths run clear of the buildings");
+
+            // A busy corner.
+            Pedestrian someone = m.People[0];
+            var cam = new GameObject("Jaipur Street Shot").AddComponent<Camera>();
+            cam.transform.position = someone.transform.position - someone.transform.forward * 9f + Vector3.up * 3f + someone.transform.right * 3f;
+            cam.transform.LookAt(someone.transform.position + Vector3.up * 1f);
+            UIScreenshotTests.Capture(TiffinRush.UI.GameUI.Instance, cam, "pedestrians_jaipur.png");
+            Object.Destroy(cam.gameObject);
+        }
+    }
+}

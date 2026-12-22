@@ -204,6 +204,14 @@ namespace TiffinRush.EditorTools
             BuildPlayerAndSystems(spawn, spawnRot, new Vector3(size / 2f, 0f, size / 2f), size * 0.18f, 240f);
             var traffic = Object.FindFirstObjectByType<TrafficManager>();
             if (traffic) traffic.vehicleCount = 45;
+            var people = Object.FindFirstObjectByType<PedestrianManager>();
+            if (people)
+            {
+                people.count = 80;
+                people.footpathWidth = CityLayout.FootpathWidth;
+                people.kerbRadius = CityGenerator.KerbRadius;
+                people.footpathColliderName = ""; // every road has footpaths both sides
+            }
 
             EditorSceneManager.SaveScene(scene, scenePath);
             SetBuildScenes();

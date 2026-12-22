@@ -25,6 +25,15 @@ namespace TiffinRush.EditorTools
 
             var manager = systems.AddComponent<TrafficManager>();
             manager.vehiclePrefabs = prefabs.ToArray();
+
+            // People on the footpaths. Grid town: the 2 m footpath ring round each block.
+            var people = systems.AddComponent<PedestrianManager>();
+            people.baseMaterial = Mat("Pedestrian", Color.white);
+            people.count = 30;
+            people.defaultRoadWidth = RoadWidth;
+            people.footpathWidth = 2f;
+            people.kerbRadius = 0f;
+            people.footpathColliderName = "Footpath";
         }
 
         static TrafficCar SaveVehicle(GameObject root, string name)
