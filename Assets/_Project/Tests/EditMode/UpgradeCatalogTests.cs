@@ -94,7 +94,8 @@ namespace TiffinRush.Tests
             Assert.AreEqual(1f, UpgradeCatalog.ConditionSpeedFactor(1f));
             Assert.AreEqual(1f, UpgradeCatalog.ConditionSpeedFactor(UpgradeCatalog.WornCondition));
             Assert.Less(UpgradeCatalog.ConditionSpeedFactor(0.3f), 1f);
-            Assert.AreEqual(0.7f, UpgradeCatalog.ConditionSpeedFactor(0.1f), 0.001f);
+            Assert.AreEqual(0.5f, UpgradeCatalog.ConditionSpeedFactor(0.1f), 0.001f);
+            Assert.AreEqual(0.7f, UpgradeCatalog.ConditionSpeedFactor(0.4f), 0.001f);
 
             Assert.AreEqual(0, UpgradeCatalog.RepairCost(1f));
             Assert.AreEqual(220, UpgradeCatalog.RepairCost(0f));

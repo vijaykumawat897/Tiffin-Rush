@@ -223,11 +223,11 @@ namespace TiffinRush.Core
             _ => ""
         };
 
-        /// <summary>Top-speed multiplier: full speed while Battered or better, 85% Heavily damaged, 70% Critical.</summary>
+        /// <summary>Top-speed multiplier: full speed while Battered or better, 70% Heavily damaged, 50% Critical.</summary>
         public static float ConditionSpeedFactor(float condition) => TierOf(condition) switch
         {
-            ConditionTier.HeavilyDamaged => 0.85f,
-            ConditionTier.Critical or ConditionTier.Wrecked => 0.7f,
+            ConditionTier.HeavilyDamaged => 0.7f,
+            ConditionTier.Critical or ConditionTier.Wrecked => 0.5f,
             _ => 1f
         };
 

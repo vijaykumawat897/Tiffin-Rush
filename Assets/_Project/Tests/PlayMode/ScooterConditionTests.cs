@@ -99,6 +99,20 @@ namespace TiffinRush.Tests
             profile.DamageScooter(1f);
             yield return null;
             Assert.AreEqual(ConditionTier.Wrecked, condition.Tier);
+            Assert.IsTrue(condition.Dying, "At 0% the engine dies noisily first");
+            Assert.IsTrue(scooter.EngineWorks, "still running, just");
+            Assert.IsNull(condition.Prompt, "No tow offer until it has died");
+            float waited = 0f;
+            while (condition.Dying && waited < 3f) { waited += Time.deltaTime; yield return null; }
+            Assert.That(waited, Is.InRange(1f, 2.2f), "It dies after a second or two");
+            Assert.AreEqual(1, condition.Blowups, "with a bang");
+            yield return new WaitForSeconds(0.35f);
+            var side = new GameObject("Boom Shot").AddComponent<Camera>();
+            side.transform.position = scooter.transform.position + scooter.transform.right * 6f - scooter.transform.forward * 1.5f + Vector3.up * 1.4f;
+            side.transform.LookAt(scooter.transform.position - scooter.transform.forward * 1f + Vector3.up * 1.3f);
+            UIScreenshotTests.Capture(TiffinRush.UI.GameUI.Instance, side, "scooter_wreck_boom.png");
+            Object.Destroy(side.gameObject);
+            yield return null;
             Assert.IsFalse(scooter.EngineWorks, "The engine is dead");
             Assert.IsFalse(scooter.Powered, "The rider can only push");
             Assert.IsNotNull(condition.Prompt, "The HUD offers a tow");

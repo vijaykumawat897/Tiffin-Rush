@@ -23,6 +23,8 @@ namespace TiffinRush.Vehicle
         ConditionTier tier = ConditionTier.Good;
         bool tierKnown;
         float nextSputter, sputterUntil, nextSparks;
+        float dieAt = -1f;  // when a dying engine gives out with a bang
+        ScooterAudio sound;
 
         public ConditionTier Tier => tier;
         /// <summary>Smoke puffs per second right now (0 = none).</summary>
@@ -31,11 +33,16 @@ namespace TiffinRush.Vehicle
         public bool Sputtering => scooter && scooter.PowerFactor < 0.99f;
         /// <summary>Tows called this session (tests).</summary>
         public int Tows { get; private set; }
+        /// <summary>True for the second or two between hitting 0% and the bang: the engine is dying.</summary>
+        public bool Dying => dieAt > 0f;
+        /// <summary>Engines that have blown this session (tests).</summary>
+        public int Blowups { get; private set; }
 
         void Awake()
         {
             Instance = this;
             scooter = GetComponent<ScooterController>();
+            sound = GetComponent<ScooterAudio>();
             BuildParticles();
         }
 
@@ -50,22 +57,67 @@ namespace TiffinRush.Vehicle
             float condition = profile ? profile.Condition : 1f;
             var now = UpgradeCatalog.TierOf(condition);
             // Warn when it gets worse (not when a damaged scooter is loaded from a save).
-            if (tierKnown && now > tier && DeliveryManager.Instance)
-                DeliveryManager.Instance.ShowMessage(UpgradeCatalog.TierWarning(now) +
-                    (now == ConditionTier.Wrecked ? " Push it, or press E to call a tow." : ""), 4f);
+            if (tierKnown && now > tier)
+            {
+                if (now == ConditionTier.Wrecked) StartDying(); // the warning comes with the bang
+                else if (DeliveryManager.Instance) DeliveryManager.Instance.ShowMessage(UpgradeCatalog.TierWarning(now), 4f);
+            }
+            if (now != ConditionTier.Wrecked) dieAt = -1f; // repaired in time
             tier = now;
             tierKnown = true;
+            if (Dying && Time.time >= dieAt) Blowup();
 
             scooter.Wobble = UpgradeCatalog.ConditionWobble(condition);
-            scooter.EngineWorks = tier != ConditionTier.Wrecked;
+            scooter.EngineWorks = tier != ConditionTier.Wrecked || Dying;
             UpdateSputter();
             UpdateEffects();
             UpdateTow();
         }
 
-        // A failing engine cuts out now and then for a moment.
+        // ------------------------------------------------------------------ The engine dies
+
+        void StartDying()
+        {
+            dieAt = Time.time + Random.Range(1.3f, 1.9f);
+            if (sound) sound.PlayDying(dieAt - Time.time);
+        }
+
+        /// <summary>The bang at 0%: a burst of black smoke and sparks, and the engine is dead.</summary>
+        void Blowup()
+        {
+            dieAt = -1f;
+            Blowups++;
+            if (sound) sound.PlayBoom();
+            Vector3 at = smoke.transform.position;
+            var cloud = new ParticleSystem.EmitParams();
+            for (int i = 0; i < 34; i++)
+            {
+                cloud.position = at + Random.insideUnitSphere * 0.3f;
+                cloud.velocity = new Vector3(Random.Range(-1.6f, 1.6f), Random.Range(0.8f, 2.6f), Random.Range(-1.6f, 1.6f));
+                cloud.startSize = Random.Range(0.9f, 1.8f);
+                cloud.startLifetime = Random.Range(2.2f, 3.4f);
+                float grey = Random.Range(0.04f, 0.14f);
+                cloud.startColor = new Color(grey, grey, grey, 0.95f);
+                smoke.Emit(cloud, 1);
+            }
+            var burst = new ParticleSystem.EmitParams();
+            for (int i = 0; i < 45; i++)
+            {
+                burst.position = at;
+                burst.velocity = Random.insideUnitSphere * 4f + Vector3.up * Random.Range(2.5f, 5.5f);
+                burst.startLifetime = Random.Range(0.4f, 0.9f);
+                burst.startSize = Random.Range(0.05f, 0.11f);
+                burst.startColor = Color.Lerp(new Color(1f, 0.9f, 0.4f), new Color(1f, 0.4f, 0.08f), Random.value);
+                sparks.Emit(burst, 1);
+            }
+            if (DeliveryManager.Instance)
+                DeliveryManager.Instance.ShowMessage(UpgradeCatalog.TierWarning(ConditionTier.Wrecked) + " Push it, or press E to call a tow.", 4f);
+        }
+
+        // A failing engine cuts out now and then for a moment; a dying one lurches.
         void UpdateSputter()
         {
+            if (Dying) { scooter.PowerFactor = Mathf.Lerp(0.15f, 1f, Mathf.PerlinNoise(Time.time * 9f, 4.2f)); return; }
             if (tier != ConditionTier.Critical) { scooter.PowerFactor = 1f; return; }
             if (Time.time >= nextSputter)
             {
@@ -81,7 +133,7 @@ namespace TiffinRush.Vehicle
             {
                 ConditionTier.HeavilyDamaged => 7f,
                 ConditionTier.Critical => 16f,
-                ConditionTier.Wrecked => 5f,
+                ConditionTier.Wrecked => Dying ? 28f : 5f,
                 _ => 0f
             };
             var emission = smoke.emission;
@@ -104,9 +156,9 @@ namespace TiffinRush.Vehicle
         {
             get
             {
-                if (tier != ConditionTier.Wrecked || !GarageZone.Instance) return null;
+                if (tier != ConditionTier.Wrecked || Dying || !GarageZone.Instance) return null;
                 if (GarageZone.Instance.PlayerInside) return null; // the garage's own prompt: repair here
-                return $"Scooter wrecked! Press E / (A) to call a tow to {GarageZone.Instance.displayName} (Rs {UpgradeCatalog.TowFee})";
+                return $"Press E / (A): tow to {GarageZone.Instance.displayName} (Rs {UpgradeCatalog.TowFee})";
             }
         }
 

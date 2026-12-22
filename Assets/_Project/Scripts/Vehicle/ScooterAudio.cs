@@ -18,6 +18,11 @@ namespace TiffinRush.Vehicle
         ScooterController scooter;
         AudioSource engine;
         AudioSource horn;
+        AudioSource boom;
+        float dyingFrom = -1f, dyingUntil = -1f;
+
+        /// <summary>True while the engine is dying: a rough, stuttering, pitch-jumping last gasp.</summary>
+        public bool Dying => Time.time < dyingUntil;
 
         /// <summary>Electric scooter: a quiet high whine instead of the engine.</summary>
         [HideInInspector] public bool electric;
@@ -38,6 +43,26 @@ namespace TiffinRush.Vehicle
             horn.playOnAwake = false;
             horn.spatialBlend = 0f;
             horn.volume = hornVolume;
+
+            boom = gameObject.AddComponent<AudioSource>();
+            boom.clip = MakeBoomClip();
+            boom.playOnAwake = false;
+            boom.spatialBlend = 0f;
+            boom.volume = 0.9f;
+        }
+
+        /// <summary>The engine coughs and screams for a moment before it dies.</summary>
+        public void PlayDying(float seconds)
+        {
+            dyingFrom = Time.time;
+            dyingUntil = Time.time + seconds;
+        }
+
+        /// <summary>The bang when the engine gives out.</summary>
+        public void PlayBoom()
+        {
+            dyingUntil = -1f;
+            boom.Play();
         }
 
         void Start() => engine.Play();
@@ -51,6 +76,16 @@ namespace TiffinRush.Vehicle
             float targetVolume = scooter.Powered ? engineVolume * (0.6f + 0.4f * Mathf.Max(t, scooter.ThrottleInput)) * Mathf.Lerp(0.25f, 1f, scooter.PowerFactor) : 0f;
             if (electric) targetVolume *= 0.3f;
             engine.volume = Mathf.MoveTowards(engine.volume, targetVolume, Time.deltaTime * (scooter.PowerFactor < 0.99f ? 6f : 1f)); // a sputter cuts out fast
+
+            if (Dying)
+            {
+                // Pitch lurches up and down, the sound chokes in and out, faster as the end nears.
+                float k = Mathf.InverseLerp(dyingFrom, dyingUntil, Time.time);
+                float lurch = Mathf.PerlinNoise(Time.time * (6f + 14f * k), 1.3f);
+                engine.pitch = Mathf.Lerp(0.45f, 2.6f, lurch) * (1f + 0.25f * Mathf.Sin(Time.time * 70f));
+                bool choke = Mathf.PerlinNoise(Time.time * 18f, 7.1f) < 0.3f + 0.25f * k;
+                engine.volume = choke ? engineVolume * 0.1f : engineVolume * 1.3f;
+            }
 
             if (scooter.InputEnabled && GameInput.HornPressed) horn.Play();
         }
@@ -87,6 +122,30 @@ namespace TiffinRush.Vehicle
                 data[i] = s * envelope * 0.35f;
             }
             var clip = AudioClip.Create("ScooterHorn", length, 1, rate, false);
+            clip.SetData(data, 0);
+            return clip;
+        }
+
+        // A short, low bang: a falling thump plus a burst of crackling noise.
+        static AudioClip MakeBoomClip()
+        {
+            const int rate = 44100;
+            int length = (int)(rate * 1.1f);
+            var data = new float[length];
+            var rng = new System.Random(7);
+            float phase = 0f, noise = 0f;
+            for (int i = 0; i < length; i++)
+            {
+                float t = i / (float)rate;
+                float freq = Mathf.Lerp(95f, 32f, Mathf.Clamp01(t / 0.5f));
+                phase += 2f * Mathf.PI * freq / rate;
+                float thump = Mathf.Sin(phase) * Mathf.Exp(-t * 4.5f);
+                noise = Mathf.Lerp(noise, (float)(rng.NextDouble() * 2.0 - 1.0), 0.35f); // softened white noise
+                float crack = noise * Mathf.Exp(-t * 9f);
+                float attack = Mathf.Clamp01(t / 0.004f);
+                data[i] = Mathf.Clamp((0.9f * thump + 0.7f * crack) * attack, -1f, 1f);
+            }
+            var clip = AudioClip.Create("ScooterBoom", length, 1, rate, false);
             clip.SetData(data, 0);
             return clip;
         }
