@@ -24,6 +24,16 @@ namespace TiffinRush.World
         public int[] edgeName;
         /// <summary>Named residential areas, outlined in the road picker.</summary>
         public CityArea[] areas;
+        /// <summary>Planned restaurants and fuel stations from the layout planner (null = the build chooses).</summary>
+        public CityPlace[] restaurants, pumps;
+    }
+
+    /// <summary>A planned place: its name and the point beside the road where the building goes.</summary>
+    [Serializable]
+    public class CityPlace
+    {
+        public string name;
+        public float x, z;
     }
 
     [Serializable]

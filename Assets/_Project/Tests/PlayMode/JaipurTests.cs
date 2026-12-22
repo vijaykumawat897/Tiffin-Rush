@@ -63,9 +63,10 @@ namespace TiffinRush.Tests
             var points = Object.FindObjectsByType<DeliveryPoint>(FindObjectsSortMode.None);
             int restaurants = 0, customers = 0;
             foreach (var p in points) { if (p.kind == DeliveryPointKind.Restaurant) restaurants++; else customers++; }
-            Assert.AreEqual(8, restaurants);
+            var city = generator.Layout.File;
+            Assert.AreEqual(city.restaurants != null ? city.restaurants.Length : 8, restaurants, "Every planned restaurant is built");
             Assert.GreaterOrEqual(customers, 30);
-            Assert.AreEqual(3, FuelStation.All.Count);
+            Assert.AreEqual(city.pumps != null ? city.pumps.Length : 3, FuelStation.All.Count, "Every planned fuel station is built");
             Assert.IsNotNull(GarageZone.Instance);
             Assert.IsNotNull(HomeZone.Instance, "The rider has a home");
             var scooter = Object.FindFirstObjectByType<ScooterController>();
@@ -294,6 +295,28 @@ namespace TiffinRush.Tests
             deliveries.AcceptCurrentOffer();
             yield return new WaitForSeconds(0.5f);
             Assert.IsTrue(GpsNavigator.Instance.HasRoute, "The GPS finds a road route in Jaipur");
+        }
+
+        [UnityTest]
+        public IEnumerator PlannedPlaces_StandWhereTheyWerePlanned()
+        {
+            TrafficManager.CountOverride = 0;
+            yield return Load();
+            var file = Object.FindFirstObjectByType<CityGenerator>().Layout.File;
+            Assume.That(file.restaurants != null && file.restaurants.Length > 0, "The Jaipur file has planned places");
+            var points = Object.FindObjectsByType<DeliveryPoint>(FindObjectsSortMode.None);
+            foreach (var plan in file.restaurants)
+            {
+                var built = System.Array.Find(points, p => p.kind == DeliveryPointKind.Restaurant && p.displayName == plan.name);
+                Assert.IsNotNull(built, plan.name + " is built");
+                Assert.Less(Vector3.Distance(built.transform.position, new Vector3(plan.x, 0f, plan.z)), 30f, plan.name + " stands where it was planned");
+            }
+            foreach (var plan in file.pumps)
+            {
+                var built = FuelStation.All.Find(f => f.displayName == plan.name);
+                Assert.IsNotNull(built, plan.name + " is built");
+                Assert.Less(Vector3.Distance(built.transform.position, new Vector3(plan.x, 0f, plan.z)), 30f, plan.name + " stands where it was planned");
+            }
         }
 
         [UnityTest]

@@ -10,6 +10,8 @@
 // covers; areas (optional): [{ name, pts: [[x, z]...] }], outlines of named residential areas.
 // They come out as roadNames + edgeName (a name index per edge, -1 = none) and areas with flat
 // [x, z, x, z...] outlines.
+// restaurants, pumps (optional): [{ name, x, z }], planned places: the point beside the road where
+// the building goes. When present the game builds exactly these instead of choosing spots itself.
 // Types are road widths: 7 (colony lane), 11 (road with a centre line), 15 (divided road).
 // The result is a clean road graph: drawn roads joined where they cross or touch other roads,
 // ends that stop just short of a road snapped onto it, junctions closer than a few metres
@@ -323,6 +325,9 @@ if (marked) {
 }
 if (roadNames.length) { out.roadNames = roadNames; out.edgeName = edgeName; }
 if (areas.length) out.areas = areas;
+const planned = list => (list || []).filter(p => p.name && isFinite(p.x) && isFinite(p.z)).map(p => ({ name: p.name, x: +(+p.x).toFixed(2), z: +(+p.z).toFixed(2) }));
+if (picks.restaurants) out.restaurants = planned(picks.restaurants);
+if (picks.pumps) out.pumps = planned(picks.pumps);
 fs.writeFileSync(outPath, JSON.stringify(out));
 
 const deg = degrees();
@@ -334,5 +339,6 @@ console.log(`moved in from the wall ${inset}, joined onto roads ${joinedOnRoad},
 if (marked) console.log(`markers: ${marked.gaps.length} divider gaps, ${marked.signals.length} signals` +
   (marked.dropped.length ? '\n  not placed: ' + marked.dropped.join('\n  not placed: ') : ''));
 if (roadNames.length) console.log('road names: ' + roadNames.map((n, i) => `${n} ${(edges.filter((e, k) => edgeName[k] === i).reduce((t, e) => t + dist(P(e.a), P(e.b)), 0) / 1000).toFixed(2)} km`).join(', '));
+if (out.restaurants || out.pumps) console.log(`planned places: ${(out.restaurants || []).length} restaurants, ${(out.pumps || []).length} fuel stations`);
 if (areas.length) console.log(`areas: ${areas.length} (${areas.map(a => a.name).join(', ')})`);
 console.log(problems.length ? "PROBLEMS (" + problems.length + "):\n  " + [...new Set(problems)].join("\n  ") : "checks: no problems");

@@ -255,6 +255,38 @@ namespace TiffinRush.EditorTools
                 break;
             }
 
+            // Planned places (from the layout planner): each on the roadside spot whose plot is
+            // nearest the point marked, keeping clear of places already placed.
+            NamedSpot Planned(CityPlace p, List<RoadSpot> spots)
+            {
+                var target = new Vector3(p.x, 0f, p.z);
+                RoadSpot best = default; float bestD = float.MaxValue;
+                foreach (var s in spots)
+                {
+                    if (!FarFrom(SpotPos(s), 12f)) continue;
+                    float d = Vector3.Distance(s.At(s.halfWidth + 6f), target);
+                    if (d < bestD) { bestD = d; best = s; }
+                }
+                if (bestD == float.MaxValue) { Debug.LogWarning($"[TiffinRush] No roadside plot left for {p.name}: left out."); return null; }
+                if (bestD > 30f) Debug.LogWarning($"[TiffinRush] {p.name} stands {bestD:0} m from where it was planned: no plot with room nearer.");
+                used.Add(SpotPos(best));
+                return new NamedSpot { name = p.name, spot = PlaceSpot.From(best) };
+            }
+            if (layout.File.restaurants != null && layout.File.restaurants.Length > 0)
+            {
+                var plannedSpots = layout.Spots(6f, 6f, 3.5f);
+                var list = new List<NamedSpot>();
+                foreach (var p in layout.File.restaurants) { var n = Planned(p, plannedSpots); if (n != null) list.Add(n); }
+                places.restaurants = list.ToArray();
+            }
+            if (layout.File.pumps != null && layout.File.pumps.Length > 0)
+            {
+                var plannedSpots = layout.Spots(5f, 10f, 6f);
+                var list = new List<NamedSpot>();
+                foreach (var p in layout.File.pumps) { var n = Planned(p, plannedSpots); if (n != null) list.Add(n); }
+                places.pumps = list.ToArray();
+            }
+
             // Restaurants: main roads first, spread out.
             var restaurants = new List<NamedSpot>();
             var restaurantSpots = Shuffled(layout.Spots(6f, 6f, 3.5f, layout.IsWide));
@@ -262,13 +294,13 @@ namespace TiffinRush.EditorTools
             foreach (float spacing in new[] { 220f, 150f, 90f })
             foreach (var s in restaurantSpots)
             {
-                if (restaurants.Count >= restaurantNames.Length) break;
+                if (places.restaurants != null || restaurants.Count >= restaurantNames.Length) break;
                 var pos = SpotPos(s);
                 if (!FarFrom(pos, spacing)) continue;
                 restaurants.Add(new NamedSpot { name = restaurantNames[restaurants.Count], spot = PlaceSpot.From(s) });
                 used.Add(pos);
             }
-            places.restaurants = restaurants.ToArray();
+            if (places.restaurants == null) places.restaurants = restaurants.ToArray();
 
             // Fuel stations: three, far apart, named for the part of town they are in.
             var pumps = new List<NamedSpot>();
@@ -280,7 +312,7 @@ namespace TiffinRush.EditorTools
             foreach (float spacing in new[] { 380f, 260f, 150f })
             foreach (var s in fuelSpots)
             {
-                if (pumps.Count >= brands.Length) break;
+                if (places.pumps != null || pumps.Count >= brands.Length) break;
                 var pos = SpotPos(s);
                 if (!FarFrom(pos, 40f)) continue;
                 if (pumpPositions.Exists(o => Vector3.Distance(o, pos) < spacing)) continue;
@@ -290,7 +322,7 @@ namespace TiffinRush.EditorTools
                 pumpPositions.Add(pos);
                 used.Add(pos);
             }
-            places.pumps = pumps.ToArray();
+            if (places.pumps == null) places.pumps = pumps.ToArray();
 
             // Customers: homes and offices down the colony lanes.
             var customers = new List<NamedSpot>();

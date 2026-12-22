@@ -1,0 +1,577 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>Layout planner</title>
+<style>
+body{margin:0;background:#1d2620;color:#eee;font-family:Segoe UI,sans-serif;display:flex;height:100vh;overflow:hidden;user-select:none}
+#wrap{flex:1;position:relative}canvas{position:absolute;left:0;top:0}
+#side{width:290px;padding:16px;background:#141a16;box-sizing:border-box;overflow:auto}
+h2{margin:0 0 6px;font-size:21px}p{color:#aab;font-size:13.5px;line-height:1.4;margin:8px 0}
+.row{display:flex;gap:6px;margin:6px 0}.row button{flex:1}
+button{padding:9px 6px;font-size:14px;border:0;border-radius:6px;background:#2f3a33;color:#eee;cursor:pointer}
+button.on{background:#e8582c}button:hover{filter:brightness(1.15)}
+.stat{display:flex;justify-content:space-between;font-size:15px;margin:5px 0}.stat b{color:#fff}
+.warn{color:#fc6}.ok{color:#7d7}kbd{background:#2f3a33;border-radius:3px;padding:0 4px}
+</style></head><body>
+<div id="wrap"><canvas id="c"></canvas>
+<div id="namePop" style="display:none;position:absolute;background:#141a16;border:1px solid #e6a8ff;border-radius:8px;padding:10px;z-index:5;width:270px;box-shadow:0 4px 18px #000a">
+<div id="namePopTitle" style="font-size:13px;color:#e6a8ff;margin-bottom:6px"></div>
+<input id="nameInput" list="nameOptions" maxlength="40" autocomplete="off" style="width:100%;box-sizing:border-box;padding:7px;font-size:15px;background:#26342a;color:#fff;border:1px solid #4a5a50;border-radius:4px;user-select:text">
+<datalist id="nameOptions"></datalist>
+<div class="row"><button id="nameSave">Save</button><button id="nameRemove">Remove name</button><button id="nameCancel">Cancel</button></div></div></div>
+<div id="side">
+<h2 id="cityTitle">Road layout</h2>
+<p><b>Drag</b> over roads to keep them, <b>Shift + drag</b> (or Remove mode) to drop them. <b>Click</b> a road to flip it. <b>Wheel</b> zooms, <b>right-drag</b> pans.</p>
+<div class="row"><button id="mKeep" class="on">Keep brush</button><button id="mDrop">Remove brush</button></div>
+<p style="margin-top:12px"><b>Road type</b> (for drawing and the Set type brush)</p>
+<div class="row" id="types"><button data-w="7" class="on">7 m lane</button><button data-w="11">11 m road</button><button data-w="15">15 m divided</button></div>
+<p style="font-size:12px;margin-top:0">7 m: colony lane, no markings. 11 m: two lanes split by a white line. 15 m: two lanes each way of a raised divider.</p>
+<div class="row"><button id="mDraw">Draw road</button><button id="mType">Set type brush</button></div>
+<p id="drawHelp" style="display:none;color:#7fe0ff">Click to place points. <b>Double-click</b> or <kbd>Enter</kbd> finishes, <kbd>Backspace</kbd> removes the last point, <kbd>Esc</kbd> cancels. Ends snap to junctions and roads (ringed in blue). Hold <kbd>Shift</kbd> for straight 15° steps. Remove brush or a click in Remove mode deletes a drawn road.</p>
+<div class="stat"><span>Roads you drew</span><b id="drawnCount">0</b></div>
+<p id="typeHelp" style="display:none;color:#ffcf6b">Drag over roads (or click one) to make them the selected type. Works on your drawn roads too.</p>
+<label style="font-size:13px">Brush size <input id="brush" type="range" min="4" max="40" value="12"></label>
+<div class="row"><button id="main">Main roads only</button><button id="all">All roads</button></div>
+<div class="row"><button id="undo">Undo (Ctrl+Z)</button><button id="fit">Reset view</button></div>
+<div class="stat"><span>Roads kept</span><b id="km"></b></div>
+<div class="stat"><span>Junctions</span><b id="jn"></b></div>
+<div class="stat"><span>Dead ends</span><b id="de"></b></div>
+<div class="stat"><span>7 / 11 / 15 m</span><b id="byType"></b></div>
+<div class="stat"><span>Cut off from the rest</span><b id="cut"></b></div>
+<p id="hint"></p>
+<p><span style="color:#f2f2f2">White</span> = 7 m lane, <span style="color:#f6d36b">yellow</span> = 11 m road, <span style="color:#ff8f3f">orange</span> = 15 m divided road, grey = dropped. A <span style="color:#7fe0ff">blue edge</span> marks roads you drew, <span style="color:#ff4d6d">red</span> = cut off from the network (riders could not reach it). Zoom in to see centre lines and dividers.</p>
+<h2 style="margin-top:18px">Divider gaps and signals</h2>
+<div class="row"><button id="mGap">Divider gap</button><button id="mSig">Traffic signal</button></div>
+<p id="markHelp" style="display:none;color:#9fe7c9">Click a spot to add a marker, click a marker to remove it. Signals snap to junctions; gaps go on 15 m divided roads (a junction with an 11 m or 15 m side road always has a gap, so mark only the extra ones: U-turns and colony lanes).</p>
+<div class="stat"><span>Divider gaps</span><b id="gapCount">0</b></div>
+<div class="stat"><span>Traffic signals</span><b id="sigCount">0</b></div>
+<p style="font-size:12px;margin-top:2px"><span style="color:#5ce1e6">&#9670; cyan</span> = divider gap, <span style="color:#ff5a4d">&#9679;</span><span style="color:#ffcf3f">&#9679;</span><span style="color:#4ee07a">&#9679;</span> = signal. They start as the game has them now. <button id="markReset" style="padding:3px 8px;font-size:12px">Back to the game's markers</button></p>
+<h2 style="margin-top:18px">Restaurants and fuel stations</h2>
+<div class="row"><button id="mRest">Restaurant</button><button id="mFuel">Fuel station</button></div>
+<p id="shopHelp" style="display:none;color:#ffc46b">Click beside a road, on the side where the building should stand, then name it. Click one to rename or remove it. The game builds it on the nearest roadside plot with room.</p>
+<div class="stat"><span>Restaurants</span><b id="restCount">0</b></div>
+<div class="stat"><span>Fuel stations</span><b id="fuelCount">0</b></div>
+<h2 style="margin-top:18px">Road and area names</h2>
+<div class="row"><button id="mRoadName">Name a road</button><button id="mBlockName">Name an area</button></div>
+<p id="roadNameHelp" style="display:none;color:#e6a8ff">Click a road to name it. The whole straight stretch through junctions is picked; hold <kbd>Alt</kbd> to pick only up to the next junctions (handy where a road changes name). Click a named road to rename it or remove its name.</p>
+<p id="blockNameHelp" style="display:none;color:#e6a8ff">Click around a residential area to outline it, then <b>double-click</b> or press <kbd>Enter</kbd> to finish and name it. <kbd>Backspace</kbd> removes the last point, <kbd>Esc</kbd> cancels. Click an area's name to rename or remove it.</p>
+<div class="stat"><span>Named roads</span><b id="roadNameCount">0</b></div>
+<div class="stat"><span>Named areas</span><b id="blockNameCount">0</b></div>
+<div id="nameList" style="font-size:12px;color:#ccc;max-height:200px;overflow:auto;line-height:1.5"></div>
+<p style="font-size:12px">Your work is saved in this page, so a reload keeps it. <button id="reset" style="padding:3px 8px;font-size:12px">Start over</button></p>
+<p>When you're happy, tell me <b>"done"</b> in the chat. I'll read your picks from this page. <button id="save" style="padding:3px 8px;font-size:12px">Save picks file</button></p>
+</div>
+<script>
+// Tiffin Rush layout planner. Do not open this file directly: make a page for a city with
+//   node Tools/LayoutPlanner/make.js <city source.json> [picks.json] <out.html> [--places <City.places.json>]
+// (see Tools/LayoutPlanner/README.md). It fills in the city's roads (D) and the picks to start from (SEED).
+const D = /*CITY*/null;
+const N = D.nodes.map(n => [n.x, n.z]);
+// Chains: runs of edges through bend points (nodes where exactly two roads meet), so one click = one street.
+const deg = new Array(N.length).fill(0); D.edges.forEach(e => { deg[e.a]++; deg[e.b]++; });
+const adj = N.map(() => []); D.edges.forEach((e, i) => { adj[e.a].push(i); adj[e.b].push(i); });
+const chainOf = new Array(D.edges.length).fill(-1), chains = [];
+D.edges.forEach((e, start) => {
+  if (chainOf[start] >= 0) return;
+  const id = chains.length, list = [start]; chainOf[start] = id;
+  for (const end of [e.a, e.b]) { // walk both ways through bends
+    let node = end, prev = start;
+    while (deg[node] === 2) { const nx = adj[node].find(x => x !== prev); if (nx === undefined || chainOf[nx] >= 0) break; chainOf[nx] = id; list.push(nx); prev = nx; const ed = D.edges[nx]; node = ed.a === node ? ed.b : ed.a; }
+  }
+  let len = 0; list.forEach(i => { const ed = D.edges[i]; len += Math.hypot(N[ed.a][0] - N[ed.b][0], N[ed.a][1] - N[ed.b][1]); });
+  chains.push({ edges: list, kind: e.kind, width: e.width, len, wide: e.width >= 9 });
+});
+let keep = chains.map(() => true);
+let drawn = []; // { pts: [[x, z]...], kind, width, a: snap, b: snap }  snap = {node} | {edge, t} | {drawn, k} | null
+const typeOfWidth = w => w >= 13 ? 15 : w >= 9 ? 11 : 7;
+const kindOf = w => w === 15 ? 'divided' : w === 11 ? 'main' : 'lane';
+let ctype = chains.map(c => typeOfWidth(c.width)); // the type you chose for each existing road
+let curType = 7;
+const history = [];
+// Names: roads as the segments they cover (so they survive the clean-up into the game's road graph),
+// areas as outlines. roads: [{ name, segs: [[ax, az, bx, bz]...] }], blocks: [{ name, pts: [[x, z]...] }]
+let names = { roads: [], blocks: [] };
+const SAVE = 'tiffinrush.roadpicker.' + D.name.toLowerCase();
+// Planned restaurants and fuel stations: { name, x, z }, the point beside the road where the building goes.
+let shops = { restaurants: [], pumps: [] };
+const SEED = /*PICKS*/null; // the picks the game was last built from (null for a new map)
+const GAME_MARKS = /*MARKS*/null || (SEED && SEED.gaps ? { gaps: SEED.gaps, signals: SEED.signals || [] } : { gaps: [], signals: [] });
+let marks = { gaps: GAME_MARKS.gaps.map(p => p.slice()), signals: GAME_MARKS.signals.map(p => p.slice()) };
+if (SEED && SEED.edges && SEED.edges.length === D.edges.length) { // start from the picks the game was built from
+  keep = chains.map(c => SEED.edges[c.edges[0]] > 0);
+  ctype = chains.map((c, i) => SEED.edges[c.edges[0]] > 0 ? SEED.edges[c.edges[0]] : typeOfWidth(c.width));
+  drawn = (SEED.drawn || []).map(r => ({ pts: r.pts.map(p => p.slice()), width: r.width, kind: kindOf(r.width), a: r.a || null, b: r.b || null }));
+}
+if (SEED) {
+  names = JSON.parse(JSON.stringify({ roads: SEED.roadNames || [], blocks: SEED.areas || [] }));
+  shops = JSON.parse(JSON.stringify({ restaurants: SEED.restaurants || [], pumps: SEED.pumps || [] }));
+}
+document.getElementById('cityTitle').textContent = D.name + ' layout';
+try { const s = JSON.parse(localStorage.getItem(SAVE)); if (s && s.keep && s.keep.length === chains.length) { keep = s.keep; drawn = s.drawn || []; if (s.type && s.type.length === chains.length) ctype = s.type; if (s.marks && s.marksSeeded) marks = s.marks; if (s.names) names = s.names; if (s.shops) shops = s.shops; } } catch (e) {}
+drawn.forEach(r => { r.width = typeOfWidth(r.width); r.kind = kindOf(r.width); });
+const persist = () => { try { localStorage.setItem(SAVE, JSON.stringify({ keep, drawn, type: ctype, marks, names, shops, marksSeeded: GAME_MARKS.gaps.length + GAME_MARKS.signals.length + marks.gaps.length + marks.signals.length > 0 })); } catch (e) {} };
+const snapshot = () => ({ keep: keep.slice(), drawn: JSON.parse(JSON.stringify(drawn)), type: ctype.slice(), marks: JSON.parse(JSON.stringify(marks)), names: JSON.parse(JSON.stringify(names)), shops: JSON.parse(JSON.stringify(shops)) });
+const restore = s => { keep = s.keep; drawn = s.drawn; if (s.type) ctype = s.type; if (s.marks) marks = s.marks; if (s.names) names = s.names; if (s.shops) shops = s.shops; };
+const changed = b => b.keep.some((v, i) => v !== keep[i]) || b.type.some((v, i) => v !== ctype[i]) || JSON.stringify(b.drawn) !== JSON.stringify(drawn) || JSON.stringify(b.marks) !== JSON.stringify(marks) || JSON.stringify(b.names) !== JSON.stringify(names) || JSON.stringify(b.shops) !== JSON.stringify(shops);
+window.roadPicker = { chains, get keep() { return keep; }, get drawn() { return drawn; }, get types() { return ctype; }, get marks() { return marks; },
+  picks: () => ({ edges: D.edges.map((e, i) => keep[chainOf[i]] ? ctype[chainOf[i]] : 0), drawn: drawn.map(r => ({ pts: r.pts, width: r.width })), gaps: marks.gaps, signals: marks.signals, roadNames: names.roads, areas: names.blocks, restaurants: shops.restaurants, pumps: shops.pumps }),
+  get shops() { return shops; },
+  get names() { return names; },
+  edgeType: i => ctype[chainOf[i]],
+  keptEdges: () => D.edges.map((e, i) => keep[chainOf[i]] ? i : -1).filter(i => i >= 0) };
+
+const cv = document.getElementById('c'), ctx = cv.getContext('2d'), wrap = document.getElementById('wrap');
+let scale = 1, ox = 0, oy = 0, mode = 1, hover = -1, hoverDrawn = -1, cutSet = new Set(), drawnCut = new Set();
+let draft = null, cursor = null; // road being drawn: { pts, a }
+function fit() { cv.width = wrap.clientWidth; cv.height = wrap.clientHeight; scale = Math.min(cv.width, cv.height) / D.size * 0.96; ox = (cv.width - D.size * scale) / 2; oy = (cv.height - D.size * scale) / 2; draw(); }
+const X = x => ox + x * scale, Y = z => oy + (D.size - z) * scale;
+const W = (sx, sy) => [(sx - ox) / scale, D.size - (sy - oy) / scale];
+
+function analyse() {
+  const d = new Map(), a = new Map(); let km = 0;
+  const byType = { 7: 0, 11: 0, 15: 0 };
+  chains.forEach((c, i) => { if (!keep[i]) return; km += c.len; byType[ctype[i]] += c.len;
+    c.edges.forEach(ei => { const e = D.edges[ei]; for (const [p, q] of [[e.a, e.b], [e.b, e.a]]) { d.set(p, (d.get(p) || 0) + 1); (a.get(p) || a.set(p, []).get(p)).push(q); } }); });
+  // Drawn roads join the graph at their snapped ends (a snap onto a road joins both of its ends).
+  let jn = 0, de = 0;
+  const link = (p, q) => { d.set(p, (d.get(p) || 0) + 1); d.set(q, (d.get(q) || 0) + 1); (a.get(p) || a.set(p, []).get(p)).push(q); (a.get(q) || a.set(q, []).get(q)).push(p); };
+  drawn.forEach((r, i) => {
+    const rl = r.pts.slice(1).reduce((s, p, k) => s + Math.hypot(p[0] - r.pts[k][0], p[1] - r.pts[k][1]), 0); km += rl; byType[r.width] += rl;
+    const ids = ['d' + i + 'a', 'd' + i + 'b']; link(ids[0], ids[1]);
+    [r.a, r.b].forEach((s, k) => { if (!s) return;
+      if (s.node !== undefined) link(ids[k], s.node);
+      else if (s.edge !== undefined && keep[chainOf[s.edge]]) { link(ids[k], D.edges[s.edge].a); link(ids[k], D.edges[s.edge].b); }
+      else if (s.drawn !== undefined && drawn[s.drawn]) { link(ids[k], 'd' + s.drawn + 'a'); link(ids[k], 'd' + s.drawn + 'b'); } });
+  });
+  // A drawn road that crosses a kept road (or another drawn road) joins it there; the rebuild adds a junction.
+  const crosses = (p, q, r, s) => { const o = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+    return o(p, q, r) * o(p, q, s) < 0 && o(r, s, p) * o(r, s, q) < 0; };
+  drawn.forEach((r, i) => r.pts.slice(1).forEach((q, k) => { const p = r.pts[k];
+    D.edges.forEach((e, ei) => { if (keep[chainOf[ei]] && crosses(p, q, N[e.a], N[e.b])) { link('d' + i + 'a', e.a); link('d' + i + 'a', e.b); jn++; } });
+    drawn.forEach((r2, j) => { if (j > i) r2.pts.slice(1).forEach((q2, k2) => { if (crosses(p, q, r2.pts[k2], q2)) { link('d' + i + 'a', 'd' + j + 'a'); jn++; } }); });
+  }));
+  for (const v of d.values()) { if (v >= 3) jn++; if (v === 1) de++; }
+  // biggest connected piece
+  const comp = new Map(); let best = -1, bestSize = 0;
+  // (jn already counts crossings; the loop above added the rest)
+  for (const s of a.keys()) { if (comp.has(s)) continue; const st = [s]; comp.set(s, s); let size = 0;
+    while (st.length) { const u = st.pop(); size++; for (const v of a.get(u)) if (!comp.has(v)) { comp.set(v, s); st.push(v); } }
+    if (size > bestSize) { bestSize = size; best = s; } }
+  cutSet = new Set(); chains.forEach((c, i) => { if (keep[i] && comp.get(D.edges[c.edges[0]].a) !== best) cutSet.add(i); });
+  drawnCut = new Set(); drawn.forEach((r, i) => { if (comp.get('d' + i + 'a') !== best) drawnCut.add(i); });
+  document.getElementById('drawnCount').textContent = drawn.length;
+  document.getElementById('gapCount').textContent = marks.gaps.length;
+  document.getElementById('sigCount').textContent = marks.signals.length;
+  document.getElementById('byType').textContent = [7, 11, 15].map(t => (byType[t] / 1000).toFixed(1)).join(' / ') + ' km';
+  segCache = null; showNames();
+  persist();
+  document.getElementById('km').textContent = (km / 1000).toFixed(1) + ' km of ' + (chains.reduce((s, c) => s + c.len, 0) / 1000).toFixed(1);
+  document.getElementById('jn').textContent = jn; document.getElementById('de').textContent = de;
+  const nCut = cutSet.size + drawnCut.size;
+  const cut = document.getElementById('cut'); cut.textContent = nCut ? nCut + ' roads' : 'none'; cut.className = nCut ? 'warn' : 'ok';
+  const h = document.getElementById('hint');
+  if (jn > 250) { h.className = 'warn'; h.textContent = 'Still busy: the game felt best with under about 200 junctions.'; }
+  else if (jn < 40) { h.className = 'warn'; h.textContent = 'Very sparse: deliveries need enough streets to place homes on.'; }
+  else { h.className = 'ok'; h.textContent = 'Looks like a good, rideable network.'; }
+}
+function draw() {
+  ctx.fillStyle = '#26342a'; ctx.fillRect(0, 0, cv.width, cv.height);
+  ctx.strokeStyle = '#3c4a40'; ctx.lineWidth = 1; ctx.strokeRect(X(0), Y(D.size), D.size * scale, D.size * scale);
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  for (const pass of [0, 1]) chains.forEach((c, i) => {
+    if ((pass === 1) !== keep[i]) return;
+    const t = ctype[i];
+    ctx.strokeStyle = !keep[i] ? '#56605a' : cutSet.has(i) ? '#ff4d6d' : typeColor(t);
+    ctx.lineWidth = Math.max(keep[i] ? 2 : 1, t * scale * (keep[i] ? 1 : 0.5));
+    if (i === hover) { ctx.strokeStyle = hoverColor(); ctx.lineWidth += 3; }
+    const path = () => { ctx.beginPath(); c.edges.forEach(ei => { const e = D.edges[ei]; ctx.moveTo(X(N[e.a][0]), Y(N[e.a][1])); ctx.lineTo(X(N[e.b][0]), Y(N[e.b][1])); }); };
+    path(); ctx.stroke();
+    if (keep[i]) centreLine(t, path);
+  });
+  drawn.forEach((r, i) => {
+    const path = () => { ctx.beginPath(); r.pts.forEach((p, k) => k ? ctx.lineTo(X(p[0]), Y(p[1])) : ctx.moveTo(X(p[0]), Y(p[1]))); };
+    const w = Math.max(2.5, r.width * scale);
+    ctx.strokeStyle = i === hoverDrawn ? hoverColor() : '#7fe0ff'; ctx.lineWidth = w + (i === hoverDrawn ? 6 : 4); path(); ctx.stroke();
+    ctx.strokeStyle = drawnCut.has(i) ? '#ff4d6d' : typeColor(r.width); ctx.lineWidth = w; path(); ctx.stroke();
+    centreLine(r.width, path);
+  });
+  drawNames();
+  drawShops();
+  drawMarkers();
+  if ((mode === 4 || mode === 5) && cursor) {
+    ctx.strokeStyle = cursor.snap ? (mode === 4 ? '#5ce1e6' : '#ffcf3f') : 'rgba(255,255,255,0.6)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(X(cursor.p[0]), Y(cursor.p[1]), cursor.snap ? 10 : 6, 0, Math.PI * 2); ctx.stroke();
+    if (cursor.remove) { ctx.strokeStyle = '#ff6b6b'; ctx.lineWidth = 3; const x = X(cursor.p[0]), y = Y(cursor.p[1]);
+      ctx.beginPath(); ctx.moveTo(x - 7, y - 7); ctx.lineTo(x + 7, y + 7); ctx.moveTo(x + 7, y - 7); ctx.lineTo(x - 7, y + 7); ctx.stroke(); }
+  }
+  if (mode === 2 && cursor) {
+    const w = kindWidth() * scale;
+    if (draft) {
+      ctx.strokeStyle = 'rgba(127,224,255,0.75)'; ctx.lineWidth = Math.max(2.5, w); ctx.setLineDash([8, 6]);
+      ctx.beginPath(); draft.pts.forEach((p, k) => k ? ctx.lineTo(X(p[0]), Y(p[1])) : ctx.moveTo(X(p[0]), Y(p[1])));
+      ctx.lineTo(X(cursor.p[0]), Y(cursor.p[1])); ctx.stroke(); ctx.setLineDash([]);
+      const last = draft.pts[draft.pts.length - 1], len = Math.hypot(cursor.p[0] - last[0], cursor.p[1] - last[1]);
+      ctx.fillStyle = '#fff'; ctx.font = '13px Segoe UI'; ctx.fillText(len.toFixed(0) + ' m', X(cursor.p[0]) + 12, Y(cursor.p[1]) - 10);
+    }
+    ctx.strokeStyle = cursor.snap ? '#7fe0ff' : 'rgba(255,255,255,0.6)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(X(cursor.p[0]), Y(cursor.p[1]), cursor.snap ? 9 : 5, 0, Math.PI * 2); ctx.stroke();
+  }
+  if (stroke && stroke.length > 1) { ctx.strokeStyle = mode === 1 ? 'rgba(127,224,255,0.35)' : 'rgba(255,107,107,0.35)'; ctx.lineWidth = brush() * 2;
+    ctx.beginPath(); stroke.forEach((p, k) => k ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.stroke(); }
+}
+const brush = () => +document.getElementById('brush').value;
+// ---- Names ----
+const NAME = '#e6a8ff';
+const ck = p => p[0].toFixed(1) + ',' + p[1].toFixed(1);
+const segKey = (a, b) => { const p = ck(a), q = ck(b); return p < q ? p + '|' + q : q + '|' + p; };
+let segCache = null, hoverStretch = null, blockDraft = null, pop = null, labelRects = [], lastName = '';
+// Every kept or drawn road piece as a segment, with its ends indexed so a road can be followed.
+function roadSegs() {
+  if (segCache) return segCache;
+  const segs = [], ends = new Map();
+  const add = (a, b, t) => { if (ck(a) === ck(b)) return; const i = segs.length; segs.push({ a, b, t, key: segKey(a, b) });
+    for (const p of [a, b]) (ends.get(ck(p)) || ends.set(ck(p), []).get(ck(p))).push(i); };
+  chains.forEach((c, i) => { if (keep[i]) c.edges.forEach(ei => { const e = D.edges[ei]; add(N[e.a], N[e.b], ctype[i]); }); });
+  drawn.forEach(r => r.pts.slice(1).forEach((q, k) => add(r.pts[k], q, r.width)));
+  return segCache = { segs, ends };
+}
+// The stretch a click names: from the clicked piece, carry on straight through junctions
+// (the straightest road of the same kind), round bends, until the road ends or turns off.
+function stretch(si, alone) {
+  const { segs, ends } = roadSegs(), out = [si], seen = new Set([si]);
+  const t0 = segs[si].t, sameKind = t => t === t0 || (t >= 11 && t0 >= 11);
+  for (const [from, to] of [[segs[si].a, segs[si].b], [segs[si].b, segs[si].a]]) {
+    let cur = si, p = to, dir = norm([to[0] - from[0], to[1] - from[1]]);
+    for (let guard = 0; guard < 5000; guard++) {
+      const others = (ends.get(ck(p)) || []).filter(j => j !== cur);
+      let best = -1, bd = -2, next = null;
+      for (const j of others) { const s = segs[j], q = ck(s.a) === ck(p) ? s.b : s.a, d = norm([q[0] - p[0], q[1] - p[1]]), dot = d[0] * dir[0] + d[1] * dir[1];
+        if (dot > bd) { bd = dot; best = j; next = q; } }
+      if (best < 0 || seen.has(best) || !sameKind(segs[best].t) || bd < (others.length === 1 ? 0.3 : 0.85) || (alone && others.length !== 1)) break;
+      seen.add(best); out.push(best); dir = norm([next[0] - p[0], next[1] - p[1]]); cur = best; p = next;
+    }
+  }
+  return out;
+}
+function norm(v) { const l = Math.hypot(v[0], v[1]) || 1; return [v[0] / l, v[1] / l]; }
+function segUnder(sx, sy) { const { segs } = roadSegs(); let best = -1, bd = 10;
+  segs.forEach((s, i) => { const d = segDist(sx, sy, X(s.a[0]), Y(s.a[1]), X(s.b[0]), Y(s.b[1])); if (d < bd) { bd = d; best = i; } }); return best; }
+// Stored segments are rounded, so match them to live ones within a few centimetres, either way round.
+const segIs = (s, g) => { const d = (u, v) => Math.abs(u - v) < 0.1;
+  return (d(s[0], g.a[0]) && d(s[1], g.a[1]) && d(s[2], g.b[0]) && d(s[3], g.b[1])) || (d(s[0], g.b[0]) && d(s[1], g.b[1]) && d(s[2], g.a[0]) && d(s[3], g.a[1])); };
+const roadNameOf = g => { const r = names.roads.slice().reverse().find(r => r.segs.some(s => segIs(s, g))); return r ? r.name : ''; };
+const segLen = s => Math.hypot(s[2] - s[0], s[3] - s[1]);
+function drawNames() {
+  labelRects = [];
+  ctx.lineCap = 'round';
+  // Areas: a soft fill and dashed outline.
+  names.blocks.forEach(b => { ctx.beginPath(); b.pts.forEach((p, k) => k ? ctx.lineTo(X(p[0]), Y(p[1])) : ctx.moveTo(X(p[0]), Y(p[1]))); ctx.closePath();
+    ctx.fillStyle = 'rgba(230,168,255,0.10)'; ctx.fill(); ctx.strokeStyle = NAME; ctx.lineWidth = 1.5; ctx.setLineDash([6, 4]); ctx.stroke(); ctx.setLineDash([]); });
+  // Named roads: a thin violet line along the road.
+  ctx.strokeStyle = NAME; ctx.lineWidth = 2;
+  names.roads.forEach(r => { ctx.beginPath(); r.segs.forEach(s => { ctx.moveTo(X(s[0]), Y(s[1])); ctx.lineTo(X(s[2]), Y(s[3])); }); ctx.stroke(); });
+  // The stretch under the mouse.
+  if (mode === 6 && hoverStretch) { const { segs } = roadSegs(); ctx.strokeStyle = 'rgba(230,168,255,0.8)'; ctx.lineWidth = Math.max(5, 8 * scale);
+    ctx.beginPath(); hoverStretch.forEach(i => { const s = segs[i]; if (!s) return; ctx.moveTo(X(s.a[0]), Y(s.a[1])); ctx.lineTo(X(s.b[0]), Y(s.b[1])); }); ctx.stroke(); }
+  const label = (text, x, y, ang, size) => { ctx.save(); ctx.translate(x, y); ctx.rotate(ang); ctx.font = 'bold ' + size + 'px Segoe UI'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.lineWidth = 4; ctx.strokeStyle = '#141a16'; ctx.strokeText(text, 0, 0); ctx.fillStyle = '#fff'; ctx.fillText(text, 0, 0); ctx.restore(); };
+  // Road labels along the longest pieces, spaced apart.
+  names.roads.forEach(r => { const placed = []; ctx.font = 'bold 12px Segoe UI'; const tw = ctx.measureText(r.name).width;
+    r.segs.slice().sort((a, b) => segLen(b) - segLen(a)).forEach(s => {
+      const x1 = X(s[0]), y1 = Y(s[1]), x2 = X(s[2]), y2 = Y(s[3]), len = Math.hypot(x2 - x1, y2 - y1);
+      if (len < tw * 0.8 && placed.length) return; const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+      if (placed.some(p => Math.hypot(p[0] - mx, p[1] - my) < 260)) return;
+      let ang = Math.atan2(y2 - y1, x2 - x1); if (ang > Math.PI / 2) ang -= Math.PI; if (ang < -Math.PI / 2) ang += Math.PI;
+      placed.push([mx, my]); label(r.name, mx, my - 1, ang, 12); }); });
+  // Area names at the middle of their outline.
+  names.blocks.forEach((b, i) => { const cx = b.pts.reduce((s, p) => s + X(p[0]), 0) / b.pts.length, cy = b.pts.reduce((s, p) => s + Y(p[1]), 0) / b.pts.length;
+    ctx.font = 'bold 15px Segoe UI'; const w = ctx.measureText(b.name).width; label(b.name, cx, cy, 0, 15); labelRects.push({ i, x: cx - w / 2 - 6, y: cy - 12, w: w + 12, h: 24 }); });
+  // The outline being drawn.
+  if (mode === 7 && blockDraft) { ctx.strokeStyle = NAME; ctx.lineWidth = 2; ctx.setLineDash([8, 6]); ctx.beginPath();
+    blockDraft.forEach((p, k) => k ? ctx.lineTo(X(p[0]), Y(p[1])) : ctx.moveTo(X(p[0]), Y(p[1])));
+    if (cursor) ctx.lineTo(X(cursor.p[0]), Y(cursor.p[1])); if (blockDraft.length > 1) ctx.closePath(); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = NAME; blockDraft.forEach(p => { ctx.beginPath(); ctx.arc(X(p[0]), Y(p[1]), 4, 0, Math.PI * 2); ctx.fill(); }); }
+}
+function showNames() {
+  document.getElementById('restCount').textContent = shops.restaurants.length;
+  document.getElementById('fuelCount').textContent = shops.pumps.length;
+  document.getElementById('roadNameCount').textContent = names.roads.length;
+  document.getElementById('blockNameCount').textContent = names.blocks.length;
+  const esc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  document.getElementById('nameList').innerHTML =
+    names.roads.map(r => '<div>&#9135; ' + esc(r.name) + ' <span style="color:#889">' + Math.round(r.segs.reduce((s, g) => s + segLen(g), 0)) + ' m</span></div>').join('') +
+    names.blocks.map(b => '<div>&#9634; ' + esc(b.name) + '</div>').join('');
+  const all = [...new Set([...names.roads.map(r => r.name), ...names.blocks.map(b => b.name)])];
+  document.getElementById('nameOptions').innerHTML = all.map(n => '<option value="' + esc(n) + '">').join('');
+}
+// The small name box: opens at the click, Enter saves, Esc cancels.
+function openPop(p, sx, sy) {
+  pop = p; const box = document.getElementById('namePop');
+  document.getElementById('namePopTitle').textContent = p.title;
+  const input = document.getElementById('nameInput'); input.value = p.value || '';
+  document.getElementById('nameRemove').style.display = p.canRemove ? '' : 'none';
+  box.style.display = 'block';
+  box.style.left = Math.max(8, Math.min(wrap.clientWidth - box.offsetWidth - 8, sx + 14)) + 'px';
+  box.style.top = Math.max(8, Math.min(wrap.clientHeight - box.offsetHeight - 8, sy + 14)) + 'px';
+  setTimeout(() => { input.focus(); input.select(); }, 0);
+}
+function closePop() { pop = null; document.getElementById('namePop').style.display = 'none'; draw(); }
+function savePop(remove) {
+  if (!pop) return; const name = remove ? '' : document.getElementById('nameInput').value.trim().replace(/\s+/g, ' ');
+  if (!remove && !name) { closePop(); return; }
+  history.push(snapshot());
+  if (pop.kind === 'shop') {
+    const list = shops[pop.list];
+    if (pop.index !== undefined) { if (name) list[pop.index].name = name; else list.splice(pop.index, 1); }
+    else if (name) list.push({ name, x: +pop.p[0].toFixed(2), z: +pop.p[1].toFixed(2) });
+    if (name) shopLast[pop.list] = name;
+  } else if (pop.kind === 'road') {
+    names.roads.forEach(r => r.segs = r.segs.filter(s => !pop.segs.some(g => segIs(s, g))));
+    if (name) { let r = names.roads.find(r => r.name === name); if (!r) names.roads.push(r = { name, segs: [] });
+      pop.segs.filter((s, k) => pop.segs.findIndex(t => t.key === s.key) === k).forEach(s => r.segs.push([+s.a[0].toFixed(2), +s.a[1].toFixed(2), +s.b[0].toFixed(2), +s.b[1].toFixed(2)])); }
+    names.roads = names.roads.filter(r => r.segs.length);
+  } else if (pop.index !== undefined) { if (name) names.blocks[pop.index].name = name; else names.blocks.splice(pop.index, 1); }
+  else if (name) names.blocks.push({ name, pts: pop.pts.map(p => [+p[0].toFixed(2), +p[1].toFixed(2)]) });
+  if (name) lastName = name;
+  if (pop.kind === 'block') blockDraft = null;
+  pop = null; document.getElementById('namePop').style.display = 'none'; analyse(); draw();
+}
+document.getElementById('nameSave').onclick = () => savePop(false);
+document.getElementById('nameRemove').onclick = () => savePop(true);
+document.getElementById('nameCancel').onclick = () => { if (pop && pop.kind === 'block' && pop.index === undefined) blockDraft = null; closePop(); };
+// ---- Restaurants and fuel stations ----
+const shopLast = { restaurants: '', pumps: 'Sunrise Fuels' };
+function shopAt(sx, sy) { let best = null, bd = 13;
+  for (const list of ['restaurants', 'pumps']) shops[list].forEach((s, i) => { const d = Math.hypot(sx - X(s.x), sy - Y(s.z)); if (d < bd) { bd = d; best = { list, index: i }; } });
+  return best; }
+function drawShops() {
+  const r = Math.max(6, Math.min(10, 1.5 * scale + 4));
+  const tag = (text, x, y) => { ctx.font = 'bold 12px Segoe UI'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.lineWidth = 4; ctx.strokeStyle = '#141a16'; ctx.strokeText(text, x, y); ctx.fillStyle = '#fff'; ctx.fillText(text, x, y); };
+  shops.restaurants.forEach(s => { const x = X(s.x), y = Y(s.z);
+    ctx.fillStyle = '#ff9a26'; ctx.strokeStyle = '#2a1a08'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    tag(s.name, x + r + 4, y); });
+  shops.pumps.forEach(s => { const x = X(s.x), y = Y(s.z);
+    ctx.fillStyle = '#3d8bff'; ctx.strokeStyle = '#0a1a33'; ctx.lineWidth = 2; ctx.beginPath(); ctx.roundRect(x - r, y - r, r * 2, r * 2, 3); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#fff'; ctx.font = 'bold ' + Math.round(r * 1.4) + 'px Segoe UI'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('F', x, y + 1);
+    tag(s.name, x + r + 4, y); });
+  if ((mode === 8 || mode === 9) && cursor && !pop) { ctx.strokeStyle = mode === 8 ? '#ff9a26' : '#3d8bff'; ctx.lineWidth = 2; ctx.setLineDash([4, 3]);
+    ctx.beginPath(); ctx.arc(X(cursor.p[0]), Y(cursor.p[1]), r + 3, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]); }
+}
+function shopClick(e) {
+  if (pop) { closePop(); return; }
+  const hit = shopAt(e.offsetX, e.offsetY);
+  if (hit) { const s = shops[hit.list][hit.index];
+    openPop({ kind: 'shop', list: hit.list, index: hit.index, title: hit.list === 'pumps' ? 'Rename this fuel station' : 'Rename this restaurant', value: s.name, canRemove: true }, e.offsetX, e.offsetY); return; }
+  const list = mode === 9 ? 'pumps' : 'restaurants', p = W(e.offsetX, e.offsetY);
+  openPop({ kind: 'shop', list, p, title: list === 'pumps' ? 'Name this fuel station' : 'Name this restaurant', value: shopLast[list] }, e.offsetX, e.offsetY);
+}
+function finishBlock() {
+  if (!blockDraft || blockDraft.length < 3) return;
+  const sx = X(blockDraft.reduce((s, p) => s + p[0], 0) / blockDraft.length), sy = Y(blockDraft.reduce((s, p) => s + p[1], 0) / blockDraft.length);
+  openPop({ kind: 'block', pts: blockDraft.slice(), title: 'Name this area', value: '' }, sx, sy);
+}
+function nameClick(e) {
+  if (pop) { if (pop.kind === 'block' && pop.index === undefined) blockDraft = null; closePop(); return; }
+  if (mode === 6) {
+    const si = segUnder(e.offsetX, e.offsetY); if (si < 0) return;
+    const { segs } = roadSegs(), list = stretch(si, e.altKey).map(i => segs[i]);
+    const counts = {}; list.forEach(s => { const n = roadNameOf(s); if (n) counts[n] = (counts[n] || 0) + segLen([s.a[0], s.a[1], s.b[0], s.b[1]]); });
+    const current = Object.keys(counts).sort((a, b) => counts[b] - counts[a])[0] || '';
+    const len = Math.round(list.reduce((s, g) => s + segLen([g.a[0], g.a[1], g.b[0], g.b[1]]), 0));
+    openPop({ kind: 'road', segs: list, title: (current ? 'Rename this road' : 'Name this road') + ' (' + len + ' m picked)', value: current, canRemove: !!current }, e.offsetX, e.offsetY);
+    return;
+  }
+  // mode 7: a click on an area's name edits it; otherwise the click adds an outline point.
+  if (!blockDraft) { const hit = labelRects.find(r => e.offsetX >= r.x && e.offsetX <= r.x + r.w && e.offsetY >= r.y && e.offsetY <= r.y + r.h);
+    if (hit) { openPop({ kind: 'block', index: hit.i, title: 'Rename this area', value: names.blocks[hit.i].name, canRemove: true }, e.offsetX, e.offsetY); return; } }
+  const p = W(e.offsetX, e.offsetY); p[0] = Math.max(0, Math.min(D.size, p[0])); p[1] = Math.max(0, Math.min(D.size, p[1]));
+  if (!blockDraft) blockDraft = [p];
+  else { const last = blockDraft[blockDraft.length - 1]; if (Math.hypot(X(p[0]) - X(last[0]), Y(p[1]) - Y(last[1])) > 4) blockDraft.push(p); }
+  draw();
+}
+function drawMarkers() {
+  const r = Math.max(5, Math.min(11, 2.2 * scale + 3));
+  marks.gaps.forEach(p => { const x = X(p[0]), y = Y(p[1]);
+    ctx.fillStyle = '#5ce1e6'; ctx.strokeStyle = '#0b2a2b'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(x, y - r); ctx.lineTo(x + r, y); ctx.lineTo(x, y + r); ctx.lineTo(x - r, y); ctx.closePath(); ctx.fill(); ctx.stroke(); });
+  marks.signals.forEach(p => { const x = X(p[0]), y = Y(p[1]), d = r * 0.62;
+    ctx.fillStyle = '#111'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.roundRect(x - d * 0.9, y - d * 2.6, d * 1.8, d * 5.2, 3); ctx.fill(); ctx.stroke();
+    ['#ff5a4d', '#ffcf3f', '#4ee07a'].forEach((c, k) => { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x, y - d * 1.6 + k * d * 1.6, d * 0.62, 0, Math.PI * 2); ctx.fill(); }); });
+}
+// Markers: the list for the current marker mode, and the one under the mouse.
+const markList = () => mode === 4 ? marks.gaps : marks.signals;
+function markAt(sx, sy) { const list = markList(); let best = -1, bd = 12;
+  list.forEach((p, i) => { const d = Math.hypot(sx - X(p[0]), sy - Y(p[1])); if (d < bd) { bd = d; best = i; } }); return best; }
+// Signals snap to junctions (3+ roads, including where drawn roads end or cross); gaps to a road.
+function markCursor(e) {
+  const hit = markAt(e.offsetX, e.offsetY);
+  if (hit >= 0) return { p: markList()[hit].slice(), snap: true, remove: hit };
+  if (mode === 5) {
+    let best = null, bd = 16;
+    const deg = new Map(); chains.forEach((c, i) => { if (keep[i]) c.edges.forEach(ei => { const ed = D.edges[ei]; deg.set(ed.a, (deg.get(ed.a) || 0) + 1); deg.set(ed.b, (deg.get(ed.b) || 0) + 1); }); });
+    const pts = []; for (const [n, d] of deg) if (d >= 3) pts.push(N[n]);
+    drawn.forEach(r => { pts.push(r.pts[0], r.pts[r.pts.length - 1]); });
+    for (const q of pts) { const d = Math.hypot(e.offsetX - X(q[0]), e.offsetY - Y(q[1])); if (d < bd) { bd = d; best = q; } }
+    if (best) return { p: best.slice(), snap: true };
+  }
+  const c = snapAt(e.offsetX, e.offsetY);
+  return { p: c.p, snap: !!c.snap };
+}
+function typeColor(t) { return t === 15 ? '#ff8f3f' : t === 11 ? '#f6d36b' : '#f2f2f2'; }
+function hoverColor() { return mode === 0 ? '#ff6b6b' : mode === 3 ? typeColor(curType) : '#7fe0ff'; }
+// When zoomed in: the 11 m road's white centre line and the 15 m road's divider.
+function centreLine(t, path) {
+  if (t * scale < 9) return;
+  if (t === 11) { ctx.strokeStyle = '#ffffff'; ctx.lineWidth = Math.max(1, 0.2 * scale); ctx.setLineDash([3 * scale, 3 * scale]); path(); ctx.stroke(); ctx.setLineDash([]); }
+  if (t === 15) { ctx.strokeStyle = '#5a5f57'; ctx.lineWidth = Math.max(1.5, 1.6 * scale); path(); ctx.stroke(); }
+}
+function segDist(px, py, ax, ay, bx, by) { const dx = bx - ax, dy = by - ay; let t = ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy || 1); t = Math.max(0, Math.min(1, t)); return Math.hypot(px - ax - t * dx, py - ay - t * dy); }
+function chainsNear(sx, sy, r) { const out = []; chains.forEach((c, i) => { for (const ei of c.edges) { const e = D.edges[ei];
+  if (segDist(sx, sy, X(N[e.a][0]), Y(N[e.a][1]), X(N[e.b][0]), Y(N[e.b][1])) <= r) { out.push(i); break; } } }); return out; }
+function nearest(sx, sy) { let best = -1, bd = 10; chains.forEach((c, i) => { for (const ei of c.edges) { const e = D.edges[ei];
+  const d = segDist(sx, sy, X(N[e.a][0]), Y(N[e.a][1]), X(N[e.b][0]), Y(N[e.b][1])); if (d < bd) { bd = d; best = i; } } }); return best; }
+
+let stroke = null, strokeMode = 1, moved = false, pan = null, before = null;
+cv.oncontextmenu = e => e.preventDefault();
+const kindWidth = () => curType;
+// Snap a screen point: drawn-road points and junctions first, then any spot along a kept or drawn road.
+function snapAt(sx, sy) {
+  let best = null, bd = 12;
+  const used = new Set(); chains.forEach((c, i) => { if (keep[i]) c.edges.forEach(ei => { used.add(D.edges[ei].a); used.add(D.edges[ei].b); }); });
+  for (const n of used) { const d = Math.hypot(sx - X(N[n][0]), sy - Y(N[n][1])); if (d < bd) { bd = d; best = { p: N[n].slice(), snap: { node: n } }; } }
+  drawn.forEach((r, i) => r.pts.forEach((p, k) => { const d = Math.hypot(sx - X(p[0]), sy - Y(p[1])); if (d < bd) { bd = d; best = { p: p.slice(), snap: { drawn: i, k } }; } }));
+  if (best) return best;
+  bd = 9;
+  const onSeg = (ax, az, bx, bz) => { const [wx, wz] = W(sx, sy), dx = bx - ax, dz = bz - az;
+    const t = Math.max(0, Math.min(1, ((wx - ax) * dx + (wz - az) * dz) / (dx * dx + dz * dz || 1))); const p = [ax + t * dx, az + t * dz];
+    return { p, t, d: Math.hypot(sx - X(p[0]), sy - Y(p[1])) }; };
+  D.edges.forEach((e, ei) => { if (!keep[chainOf[ei]]) return; const r = onSeg(N[e.a][0], N[e.a][1], N[e.b][0], N[e.b][1]);
+    if (r.d < bd) { bd = r.d; best = { p: r.p, snap: { edge: ei, t: r.t } }; } });
+  drawn.forEach((road, i) => road.pts.slice(1).forEach((q, k) => { const p0 = road.pts[k], r = onSeg(p0[0], p0[1], q[0], q[1]);
+    if (r.d < bd) { bd = r.d; best = { p: r.p, snap: { drawn: i, k, t: r.t } }; } }));
+  return best || { p: W(sx, sy), snap: null };
+}
+function cursorAt(e) {
+  let c = snapAt(e.offsetX, e.offsetY);
+  if (e.shiftKey && draft && !c.snap) { // straight 15-degree steps from the last point
+    const last = draft.pts[draft.pts.length - 1], dx = c.p[0] - last[0], dz = c.p[1] - last[1];
+    const len = Math.hypot(dx, dz), ang = Math.round(Math.atan2(dz, dx) / (Math.PI / 12)) * (Math.PI / 12);
+    c = { p: [last[0] + Math.cos(ang) * len, last[1] + Math.sin(ang) * len], snap: null };
+  }
+  c.p[0] = Math.max(2, Math.min(D.size - 2, c.p[0])); c.p[1] = Math.max(2, Math.min(D.size - 2, c.p[1]));
+  return c;
+}
+function finishDraft() {
+  if (draft && draft.pts.length >= 2) {
+    const len = draft.pts.slice(1).reduce((s, p, k) => s + Math.hypot(p[0] - draft.pts[k][0], p[1] - draft.pts[k][1]), 0);
+    if (len >= 8) { history.push(draft.before);
+      drawn.push({ pts: draft.pts, kind: kindOf(curType), width: curType, a: draft.a, b: draft.lastSnap }); }
+  }
+  draft = null; analyse(); draw();
+}
+cv.ondblclick = e => { if (mode === 2) finishDraft(); if (mode === 7 && !pop) finishBlock(); };
+cv.onmousedown = e => {
+  if (e.button === 2 || e.button === 1) { pan = [e.offsetX, e.offsetY, ox, oy]; return; }
+  if (mode === 6 || mode === 7) { nameClick(e); return; }
+  if (mode === 8 || mode === 9) { shopClick(e); return; }
+  if (mode === 4 || mode === 5) {
+    const c = markCursor(e), b = snapshot();
+    if (c.remove !== undefined) markList().splice(c.remove, 1);
+    else if (c.snap) markList().push([+c.p[0].toFixed(2), +c.p[1].toFixed(2)]);
+    else return;
+    history.push(b); cursor = markCursor(e); analyse(); draw(); return;
+  }
+  if (mode === 2) {
+    const c = cursorAt(e);
+    if (!draft) draft = { pts: [c.p], a: c.snap, lastSnap: c.snap, before: snapshot() };
+    else { // the second click of a double-click lands on the same spot: no duplicate point
+      const last = draft.pts[draft.pts.length - 1]; if (Math.hypot(X(c.p[0]) - X(last[0]), Y(c.p[1]) - Y(last[1])) > 4) { draft.pts.push(c.p); draft.lastSnap = c.snap; } }
+    draw(); return;
+  }
+  before = snapshot(); strokeMode = e.shiftKey ? 0 : mode; stroke = [[e.offsetX, e.offsetY]]; moved = false;
+};
+window.onmouseup = e => {
+  if (pan) { pan = null; return; }
+  if (!stroke) return;
+  if (!moved) {
+    const di = nearestDrawn(stroke[0][0], stroke[0][1]);
+    if (strokeMode === 3) { if (di >= 0) setDrawnType(di); else { const c = nearest(stroke[0][0], stroke[0][1]); if (c >= 0) { ctype[c] = curType; keep[c] = true; } } }
+    else if (di >= 0 && strokeMode === 0) removeDrawn(di);
+    else if (di < 0) { const c = nearest(stroke[0][0], stroke[0][1]); if (c >= 0) keep[c] = !keep[c]; }
+  }
+  if (changed(before)) history.push(before);
+  stroke = null; analyse(); draw();
+};
+cv.onmousemove = e => {
+  if (pan) { ox = pan[2] + e.offsetX - pan[0]; oy = pan[3] + e.offsetY - pan[1]; draw(); return; }
+  if (stroke) { moved = moved || Math.hypot(e.offsetX - stroke[0][0], e.offsetY - stroke[0][1]) > 4; stroke.push([e.offsetX, e.offsetY]);
+    if (moved && strokeMode === 3) {
+      chainsNear(e.offsetX, e.offsetY, brush()).forEach(i => { ctype[i] = curType; keep[i] = true; });
+      const di = nearestDrawn(e.offsetX, e.offsetY, brush()); if (di >= 0) setDrawnType(di);
+    } else if (moved) { chainsNear(e.offsetX, e.offsetY, brush()).forEach(i => keep[i] = strokeMode === 1);
+      if (strokeMode === 0) { const di = nearestDrawn(e.offsetX, e.offsetY, brush()); if (di >= 0) removeDrawn(di); } }
+    draw(); return; }
+  if (mode === 2) { cursor = cursorAt(e); hover = -1; hoverDrawn = -1; draw(); return; }
+  if (mode === 6) { if (pop) return; const si = segUnder(e.offsetX, e.offsetY); hoverStretch = si >= 0 ? stretch(si, e.altKey) : null; hover = -1; hoverDrawn = -1; draw(); return; }
+  if (mode === 7 || mode === 8 || mode === 9) { cursor = { p: W(e.offsetX, e.offsetY) }; hover = -1; hoverDrawn = -1; draw(); return; }
+  if (mode === 4 || mode === 5) { cursor = markCursor(e); hover = -1; hoverDrawn = -1; draw(); return; }
+  const hd = mode === 0 || mode === 3 ? nearestDrawn(e.offsetX, e.offsetY) : -1;
+  const h = hd >= 0 ? -1 : nearest(e.offsetX, e.offsetY); if (h !== hover || hd !== hoverDrawn) { hover = h; hoverDrawn = hd; draw(); }
+};
+cv.onwheel = e => { e.preventDefault(); const [wx, wz] = W(e.offsetX, e.offsetY); scale *= e.deltaY < 0 ? 1.2 : 1 / 1.2;
+  scale = Math.max(0.3, Math.min(12, scale)); ox = e.offsetX - wx * scale; oy = e.offsetY - (D.size - wz) * scale; draw(); };
+function nearestDrawn(sx, sy, r = 10) { let best = -1, bd = r; drawn.forEach((road, i) => road.pts.slice(1).forEach((q, k) => {
+  const p = road.pts[k], d = segDist(sx, sy, X(p[0]), Y(p[1]), X(q[0]), Y(q[1])); if (d < bd) { bd = d; best = i; } })); return best; }
+function removeDrawn(i) {
+  drawn.splice(i, 1);
+  drawn.forEach(r => [r.a, r.b].forEach((s, k) => { if (!s || s.drawn === undefined) return;
+    if (s.drawn === i) { if (k === 0) r.a = null; else r.b = null; } else if (s.drawn > i) s.drawn--; }));
+}
+function setDrawnType(i) { drawn[i].width = curType; drawn[i].kind = kindOf(curType); }
+function setMode(m) { mode = m; draft = null; cursor = null; hoverStretch = null; blockDraft = null; if (pop) { pop = null; document.getElementById('namePop').style.display = 'none'; }
+  document.getElementById('mRest').className = m === 8 ? 'on' : ''; document.getElementById('mFuel').className = m === 9 ? 'on' : '';
+  document.getElementById('shopHelp').style.display = m === 8 || m === 9 ? 'block' : 'none';
+  document.getElementById('mRoadName').className = m === 6 ? 'on' : ''; document.getElementById('mBlockName').className = m === 7 ? 'on' : '';
+  document.getElementById('roadNameHelp').style.display = m === 6 ? 'block' : 'none'; document.getElementById('blockNameHelp').style.display = m === 7 ? 'block' : 'none';
+  document.getElementById('mKeep').className = m === 1 ? 'on' : ''; document.getElementById('mDrop').className = m === 0 ? 'on' : '';
+  document.getElementById('mDraw').className = m === 2 ? 'on' : ''; document.getElementById('drawHelp').style.display = m === 2 ? 'block' : 'none';
+  document.getElementById('mType').className = m === 3 ? 'on' : ''; document.getElementById('typeHelp').style.display = m === 3 ? 'block' : 'none';
+  document.getElementById('mGap').className = m === 4 ? 'on' : ''; document.getElementById('mSig').className = m === 5 ? 'on' : '';
+  document.getElementById('markHelp').style.display = m === 4 || m === 5 ? 'block' : 'none';
+  cv.style.cursor = m === 2 || m === 4 || m === 5 || m === 7 || m === 8 || m === 9 ? 'crosshair' : m === 6 ? 'pointer' : 'default'; draw(); }
+document.getElementById('mRoadName').onclick = () => setMode(6);
+document.getElementById('mRest').onclick = () => setMode(8);
+document.getElementById('mFuel').onclick = () => setMode(9);
+document.getElementById('mBlockName').onclick = () => setMode(7);
+document.getElementById('mKeep').onclick = () => setMode(1);
+document.getElementById('mDrop').onclick = () => setMode(0);
+document.getElementById('mDraw').onclick = () => setMode(2);
+document.getElementById('mType').onclick = () => setMode(3);
+document.getElementById('mGap').onclick = () => setMode(4);
+document.getElementById('mSig').onclick = () => setMode(5);
+document.getElementById('markReset').onclick = () => { history.push(snapshot()); marks = { gaps: GAME_MARKS.gaps.map(p => p.slice()), signals: GAME_MARKS.signals.map(p => p.slice()) }; analyse(); draw(); };
+document.getElementById('save').onclick = () => { const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(window.roadPicker.picks())], { type: 'application/json' })); a.download = D.name.toLowerCase() + '_picks.json'; a.click(); };
+document.querySelectorAll('#types button').forEach(b => b.onclick = () => {
+  curType = +b.dataset.w; document.querySelectorAll('#types button').forEach(x => x.className = x === b ? 'on' : ''); draw(); });
+document.getElementById('reset').onclick = () => { history.push(snapshot()); keep = chains.map(() => true); drawn = []; ctype = chains.map(c => typeOfWidth(c.width)); marks = { gaps: [], signals: [] }; analyse(); draw(); };
+function bulk(f) { history.push(snapshot()); keep = chains.map(f); analyse(); draw(); }
+document.getElementById('main').onclick = () => bulk((c, i) => ctype[i] > 7);
+document.getElementById('all').onclick = () => bulk(() => true);
+document.getElementById('undo').onclick = () => { if (draft) { draft = null; draw(); return; } if (history.length) { restore(history.pop()); analyse(); draw(); } };
+document.getElementById('fit').onclick = fit;
+window.onkeydown = e => {
+  if (e.target.tagName === 'INPUT' && e.target.type !== 'range') { if (e.key === 'Enter') savePop(false); else if (e.key === 'Escape') document.getElementById('nameCancel').onclick(); return; }
+  if (e.ctrlKey && e.key === 'z') { document.getElementById('undo').onclick(); return; }
+  if (mode === 7) {
+    if (e.key === 'Enter') finishBlock();
+    else if (e.key === 'Escape') { blockDraft = null; draw(); }
+    else if (e.key === 'Backspace' && blockDraft) { e.preventDefault(); blockDraft.pop(); if (!blockDraft.length) blockDraft = null; draw(); }
+    return;
+  }
+  if (mode !== 2) return;
+  if (e.key === 'Enter') finishDraft();
+  else if (e.key === 'Escape') { draft = null; draw(); }
+  else if (e.key === 'Backspace' && draft) { e.preventDefault(); draft.pts.pop(); if (!draft.pts.length) draft = null; draw(); }
+};
+window.onresize = fit; analyse(); fit();
+</script></body></html>
