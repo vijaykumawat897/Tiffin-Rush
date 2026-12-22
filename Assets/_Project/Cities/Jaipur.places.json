@@ -1,5 +1,5 @@
 {
-    "city": "594b25ac4605237a9cc60f2eb93b7208346c819e",
+    "city": "259e2927b870d7bf712bd403eac33d2875ec12eb",
     "home": {
         "edge": 209,
         "roadPoint": {
@@ -148,25 +148,6 @@
             }
         },
         {
-            "name": "Hawa Momo Point",
-            "spot": {
-                "edge": 236,
-                "roadPoint": {
-                    "x": 191.15341186523438,
-                    "y": 1128.51611328125
-                },
-                "along": {
-                    "x": -0.9996906518936157,
-                    "y": 0.024872297421097757
-                },
-                "outward": {
-                    "x": 0.024872297421097757,
-                    "y": 0.9996906518936157
-                },
-                "halfWidth": 5.5
-            }
-        },
-        {
             "name": "Royal Biryani Mahal",
             "spot": {
                 "edge": 472,
@@ -183,6 +164,481 @@
                     "y": -0.16369663178920747
                 },
                 "halfWidth": 7.5
+            }
+        },
+        {
+            "name": "Kumawat Dhabewala",
+            "spot": {
+                "edge": 460,
+                "roadPoint": {
+                    "x": 591.1300659179688,
+                    "y": 981.6845092773438
+                },
+                "along": {
+                    "x": -0.14843566715717317,
+                    "y": -0.9889220595359802
+                },
+                "outward": {
+                    "x": -0.9889220595359802,
+                    "y": 0.14843566715717317
+                },
+                "halfWidth": 7.5
+            }
+        },
+        {
+            "name": "Mahaveer Pav Bhaji",
+            "spot": {
+                "edge": 475,
+                "roadPoint": {
+                    "x": 572.7485961914063,
+                    "y": 867.20654296875
+                },
+                "along": {
+                    "x": -0.16505201160907746,
+                    "y": -0.9862849116325378
+                },
+                "outward": {
+                    "x": -0.9862849116325378,
+                    "y": 0.16505201160907746
+                },
+                "halfWidth": 7.5
+            }
+        },
+        {
+            "name": "Mumbai Chat Center",
+            "spot": {
+                "edge": 475,
+                "roadPoint": {
+                    "x": 566.8067626953125,
+                    "y": 831.7003173828125
+                },
+                "along": {
+                    "x": -0.16505201160907746,
+                    "y": -0.9862849116325378
+                },
+                "outward": {
+                    "x": -0.9862849116325378,
+                    "y": 0.16505201160907746
+                },
+                "halfWidth": 7.5
+            }
+        },
+        {
+            "name": "The Chatora's",
+            "spot": {
+                "edge": 475,
+                "roadPoint": {
+                    "x": 563.8358154296875,
+                    "y": 813.9472045898438
+                },
+                "along": {
+                    "x": -0.16505201160907746,
+                    "y": -0.9862849116325378
+                },
+                "outward": {
+                    "x": 0.9862849116325378,
+                    "y": -0.16505201160907746
+                },
+                "halfWidth": 7.5
+            }
+        },
+        {
+            "name": "Prince Restaurant",
+            "spot": {
+                "edge": 476,
+                "roadPoint": {
+                    "x": 553.0775756835938,
+                    "y": 750.7137451171875
+                },
+                "along": {
+                    "x": -0.17361922562122346,
+                    "y": -0.98481285572052
+                },
+                "outward": {
+                    "x": 0.98481285572052,
+                    "y": -0.17361922562122346
+                },
+                "halfWidth": 7.5
+            }
+        },
+        {
+            "name": "Shree Restaurant",
+            "spot": {
+                "edge": 463,
+                "roadPoint": {
+                    "x": 515.2462158203125,
+                    "y": 523.6259765625
+                },
+                "along": {
+                    "x": -0.16507594287395478,
+                    "y": -0.9862808585166931
+                },
+                "outward": {
+                    "x": 0.9862808585166931,
+                    "y": -0.16507594287395478
+                },
+                "halfWidth": 7.5
+            }
+        },
+        {
+            "name": "Tandoor Junction",
+            "spot": {
+                "edge": 465,
+                "roadPoint": {
+                    "x": 505.91009521484377,
+                    "y": 467.8141174316406
+                },
+                "along": {
+                    "x": -0.16499479115009309,
+                    "y": -0.9862944483757019
+                },
+                "outward": {
+                    "x": 0.9862944483757019,
+                    "y": -0.16499479115009309
+                },
+                "halfWidth": 7.5
+            }
+        },
+        {
+            "name": "Tadka Express",
+            "spot": {
+                "edge": 468,
+                "roadPoint": {
+                    "x": 493.4553527832031,
+                    "y": 394.1453857421875
+                },
+                "along": {
+                    "x": -0.17123277485370637,
+                    "y": -0.9852306246757507
+                },
+                "outward": {
+                    "x": -0.9852306246757507,
+                    "y": 0.17123277485370637
+                },
+                "halfWidth": 7.5
+            }
+        },
+        {
+            "name": "Tikki Town",
+            "spot": {
+                "edge": 470,
+                "roadPoint": {
+                    "x": 480.1636962890625,
+                    "y": 314.88250732421877
+                },
+                "along": {
+                    "x": -0.15885061025619508,
+                    "y": -0.9873026013374329
+                },
+                "outward": {
+                    "x": -0.9873026013374329,
+                    "y": 0.15885061025619508
+                },
+                "halfWidth": 7.5
+            }
+        },
+        {
+            "name": "The Curry Club",
+            "spot": {
+                "edge": 270,
+                "roadPoint": {
+                    "x": 260.1632385253906,
+                    "y": 741.299072265625
+                },
+                "along": {
+                    "x": -0.22190994024276734,
+                    "y": -0.975067138671875
+                },
+                "outward": {
+                    "x": 0.975067138671875,
+                    "y": -0.22190994024276734
+                },
+                "halfWidth": 3.5
+            }
+        },
+        {
+            "name": "Biryani Boulevard",
+            "spot": {
+                "edge": 240,
+                "roadPoint": {
+                    "x": 334.89898681640627,
+                    "y": 734.3944702148438
+                },
+                "along": {
+                    "x": -0.9611908793449402,
+                    "y": 0.2758844196796417
+                },
+                "outward": {
+                    "x": -0.2758844196796417,
+                    "y": -0.9611908793449402
+                },
+                "halfWidth": 7.5
+            }
+        },
+        {
+            "name": "Mughlai Darbar",
+            "spot": {
+                "edge": 240,
+                "roadPoint": {
+                    "x": 415.6390380859375,
+                    "y": 711.2201538085938
+                },
+                "along": {
+                    "x": -0.9611908793449402,
+                    "y": 0.2758844196796417
+                },
+                "outward": {
+                    "x": -0.2758844196796417,
+                    "y": -0.9611908793449402
+                },
+                "halfWidth": 7.5
+            }
+        },
+        {
+            "name": "Dakshina Dosa",
+            "spot": {
+                "edge": 242,
+                "roadPoint": {
+                    "x": 238.1844482421875,
+                    "y": 761.784912109375
+                },
+                "along": {
+                    "x": -0.9648284912109375,
+                    "y": 0.2628802955150604
+                },
+                "outward": {
+                    "x": 0.2628802955150604,
+                    "y": 0.9648284912109375
+                },
+                "halfWidth": 7.5
+            }
+        },
+        {
+            "name": "Masala Republic",
+            "spot": {
+                "edge": 240,
+                "roadPoint": {
+                    "x": 415.6390380859375,
+                    "y": 711.2201538085938
+                },
+                "along": {
+                    "x": -0.9611908793449402,
+                    "y": 0.2758844196796417
+                },
+                "outward": {
+                    "x": 0.2758844196796417,
+                    "y": 0.9611908793449402
+                },
+                "halfWidth": 7.5
+            }
+        },
+        {
+            "name": "Pink Paratha Junction",
+            "spot": {
+                "edge": 12,
+                "roadPoint": {
+                    "x": 311.8228454589844,
+                    "y": 757.9991455078125
+                },
+                "along": {
+                    "x": -0.2629818320274353,
+                    "y": -0.9648007750511169
+                },
+                "outward": {
+                    "x": 0.9648007750511169,
+                    "y": -0.2629818320274353
+                },
+                "halfWidth": 3.5
+            }
+        },
+        {
+            "name": "Chai & Chaat Co.",
+            "spot": {
+                "edge": 410,
+                "roadPoint": {
+                    "x": 665.4121704101563,
+                    "y": 643.5753173828125
+                },
+                "along": {
+                    "x": 0.9690427780151367,
+                    "y": -0.24689294397830964
+                },
+                "outward": {
+                    "x": 0.24689294397830964,
+                    "y": 0.9690427780151367
+                },
+                "halfWidth": 7.5
+            }
+        },
+        {
+            "name": "Sher-e-Sadak Dhaba",
+            "spot": {
+                "edge": 251,
+                "roadPoint": {
+                    "x": 784.8890991210938,
+                    "y": 602.2362060546875
+                },
+                "along": {
+                    "x": 0.9334572553634644,
+                    "y": -0.3586885631084442
+                },
+                "outward": {
+                    "x": 0.3586885631084442,
+                    "y": 0.9334572553634644
+                },
+                "halfWidth": 7.5
+            }
+        },
+        {
+            "name": "Mirchi Ki Dhani",
+            "spot": {
+                "edge": 249,
+                "roadPoint": {
+                    "x": 719.3093872070313,
+                    "y": 627.4267578125
+                },
+                "along": {
+                    "x": 0.9334673881530762,
+                    "y": -0.35866227746009829
+                },
+                "outward": {
+                    "x": -0.35866227746009829,
+                    "y": -0.9334673881530762
+                },
+                "halfWidth": 7.5
+            }
+        },
+        {
+            "name": "Bits And Bites",
+            "spot": {
+                "edge": 252,
+                "roadPoint": {
+                    "x": 829.0950317382813,
+                    "y": 585.64111328125
+                },
+                "along": {
+                    "x": 0.9424994587898254,
+                    "y": -0.3342077136039734
+                },
+                "outward": {
+                    "x": -0.3342077136039734,
+                    "y": -0.9424994587898254
+                },
+                "halfWidth": 7.5
+            }
+        },
+        {
+            "name": "Sweet and Spicy Dhaba",
+            "spot": {
+                "edge": 548,
+                "roadPoint": {
+                    "x": 1002.5276489257813,
+                    "y": 870.7864990234375
+                },
+                "along": {
+                    "x": 0.3181358575820923,
+                    "y": 0.9480451345443726
+                },
+                "outward": {
+                    "x": -0.9480451345443726,
+                    "y": 0.3181358575820923
+                },
+                "halfWidth": 5.5
+            }
+        },
+        {
+            "name": "Vijay Dhaba",
+            "spot": {
+                "edge": 421,
+                "roadPoint": {
+                    "x": 1038.7879638671875,
+                    "y": 227.00152587890626
+                },
+                "along": {
+                    "x": -0.4608888030052185,
+                    "y": -0.8874579071998596
+                },
+                "outward": {
+                    "x": -0.8874579071998596,
+                    "y": 0.4608888030052185
+                },
+                "halfWidth": 5.5
+            }
+        },
+        {
+            "name": "Pizza Box",
+            "spot": {
+                "edge": 233,
+                "roadPoint": {
+                    "x": 408.9766845703125,
+                    "y": 1121.29638671875
+                },
+                "along": {
+                    "x": -0.9980543851852417,
+                    "y": 0.06234944611787796
+                },
+                "outward": {
+                    "x": -0.06234944611787796,
+                    "y": -0.9980543851852417
+                },
+                "halfWidth": 5.5
+            }
+        },
+        {
+            "name": "Hawa Mahal Momos",
+            "spot": {
+                "edge": 315,
+                "roadPoint": {
+                    "x": 865.9828491210938,
+                    "y": 378.6732177734375
+                },
+                "along": {
+                    "x": -0.3882376253604889,
+                    "y": -0.9215592741966248
+                },
+                "outward": {
+                    "x": -0.9215592741966248,
+                    "y": 0.3882376253604889
+                },
+                "halfWidth": 5.5
+            }
+        },
+        {
+            "name": "Raj Patasi",
+            "spot": {
+                "edge": 543,
+                "roadPoint": {
+                    "x": 278.77685546875,
+                    "y": 225.7037353515625
+                },
+                "along": {
+                    "x": 0.9858680963516235,
+                    "y": -0.16752341389656068
+                },
+                "outward": {
+                    "x": 0.16752341389656068,
+                    "y": 0.9858680963516235
+                },
+                "halfWidth": 5.5
+            }
+        },
+        {
+            "name": "Shyam Rasoi",
+            "spot": {
+                "edge": 533,
+                "roadPoint": {
+                    "x": 160.14187622070313,
+                    "y": 941.552734375
+                },
+                "along": {
+                    "x": 0.6050522923469544,
+                    "y": 0.7961857914924622
+                },
+                "outward": {
+                    "x": 0.7961857914924622,
+                    "y": -0.6050522923469544
+                },
+                "halfWidth": 5.5
             }
         }
     ],
@@ -243,30 +699,87 @@
                 },
                 "halfWidth": 5.5
             }
+        },
+        {
+            "name": "City Petrol West",
+            "spot": {
+                "edge": 434,
+                "roadPoint": {
+                    "x": 213.95184326171876,
+                    "y": 1012.6362915039063
+                },
+                "along": {
+                    "x": -0.6012686491012573,
+                    "y": -0.7990469336509705
+                },
+                "outward": {
+                    "x": -0.7990469336509705,
+                    "y": 0.6012686491012573
+                },
+                "halfWidth": 5.5
+            }
+        },
+        {
+            "name": "PC Fuel station",
+            "spot": {
+                "edge": 410,
+                "roadPoint": {
+                    "x": 647.48486328125,
+                    "y": 648.1428833007813
+                },
+                "along": {
+                    "x": 0.9690427780151367,
+                    "y": -0.24689294397830964
+                },
+                "outward": {
+                    "x": -0.24689294397830964,
+                    "y": -0.9690427780151367
+                },
+                "halfWidth": 7.5
+            }
+        },
+        {
+            "name": "Kings Petrol",
+            "spot": {
+                "edge": 413,
+                "roadPoint": {
+                    "x": 836.6779174804688,
+                    "y": 286.269775390625
+                },
+                "along": {
+                    "x": -0.351256787776947,
+                    "y": -0.9362791180610657
+                },
+                "outward": {
+                    "x": -0.9362791180610657,
+                    "y": 0.351256787776947
+                },
+                "halfWidth": 5.5
+            }
+        },
+        {
+            "name": "Central Fuel Station",
+            "spot": {
+                "edge": 463,
+                "roadPoint": {
+                    "x": 514.9985961914063,
+                    "y": 522.1465454101563
+                },
+                "along": {
+                    "x": -0.16507594287395478,
+                    "y": -0.9862808585166931
+                },
+                "outward": {
+                    "x": -0.9862808585166931,
+                    "y": 0.16507594287395478
+                },
+                "halfWidth": 7.5
+            }
         }
     ],
     "customers": [
         {
-            "name": "Plot 86-B, Hari Nagar",
-            "spot": {
-                "edge": 499,
-                "roadPoint": {
-                    "x": 536.1605834960938,
-                    "y": 484.2568359375
-                },
-                "along": {
-                    "x": -0.9926612973213196,
-                    "y": 0.12092768400907517
-                },
-                "outward": {
-                    "x": -0.12092768400907517,
-                    "y": -0.9926612973213196
-                },
-                "halfWidth": 3.5
-            }
-        },
-        {
-            "name": "Plot 85-D, Ram Nagar",
+            "name": "Plot 86-B, Ram Nagar",
             "spot": {
                 "edge": 383,
                 "roadPoint": {
@@ -285,7 +798,7 @@
             }
         },
         {
-            "name": "Flat 703, Pink Pearl Apartments, Ram Nagar",
+            "name": "Plot 85-D, Ram Nagar",
             "spot": {
                 "edge": 488,
                 "roadPoint": {
@@ -304,7 +817,7 @@
             }
         },
         {
-            "name": "House 97, Sumer Nagar A",
+            "name": "Flat 703, Pink Pearl Apartments, Sumer Nagar A",
             "spot": {
                 "edge": 277,
                 "roadPoint": {
@@ -323,7 +836,7 @@
             }
         },
         {
-            "name": "Plot 106-C, Ram Nagar",
+            "name": "House 97, Ram Nagar",
             "spot": {
                 "edge": 438,
                 "roadPoint": {
@@ -342,7 +855,7 @@
             }
         },
         {
-            "name": "Plot 92-C, R Block",
+            "name": "Plot 106-C, R Block",
             "spot": {
                 "edge": 284,
                 "roadPoint": {
@@ -361,7 +874,7 @@
             }
         },
         {
-            "name": "House 70, Sumer Nagar A",
+            "name": "Plot 92-C, Sumer Nagar A",
             "spot": {
                 "edge": 507,
                 "roadPoint": {
@@ -380,7 +893,7 @@
             }
         },
         {
-            "name": "Flat 101, Pink Pearl Apartments, T Block",
+            "name": "House 70, T Block",
             "spot": {
                 "edge": 445,
                 "roadPoint": {
@@ -399,7 +912,7 @@
             }
         },
         {
-            "name": "Flat 105, Pink Pearl Apartments, P Block",
+            "name": "Flat 101, Pink Pearl Apartments, P Block",
             "spot": {
                 "edge": 338,
                 "roadPoint": {
@@ -418,7 +931,7 @@
             }
         },
         {
-            "name": "Plot 41-B, Ram Nagar",
+            "name": "Flat 105, Pink Pearl Apartments, Ram Nagar",
             "spot": {
                 "edge": 438,
                 "roadPoint": {
@@ -437,7 +950,7 @@
             }
         },
         {
-            "name": "House 104, Hari Nagar",
+            "name": "Plot 41-B, Hari Nagar",
             "spot": {
                 "edge": 579,
                 "roadPoint": {
@@ -456,7 +969,7 @@
             }
         },
         {
-            "name": "Plot 49-A, Ram Nagar",
+            "name": "House 104, Ram Nagar",
             "spot": {
                 "edge": 178,
                 "roadPoint": {
@@ -475,7 +988,7 @@
             }
         },
         {
-            "name": "Plot 66-A, Hari Nagar",
+            "name": "Plot 49-A, Hari Nagar",
             "spot": {
                 "edge": 52,
                 "roadPoint": {
@@ -494,7 +1007,7 @@
             }
         },
         {
-            "name": "Flat 203, Pink Pearl Apartments, Lal Nagar A",
+            "name": "Plot 66-A, Lal Nagar A",
             "spot": {
                 "edge": 367,
                 "roadPoint": {
@@ -513,7 +1026,7 @@
             }
         },
         {
-            "name": "House 219, P Block",
+            "name": "Flat 203, Pink Pearl Apartments, P Block",
             "spot": {
                 "edge": 197,
                 "roadPoint": {
@@ -532,7 +1045,7 @@
             }
         },
         {
-            "name": "House 12, Ram Nagar",
+            "name": "House 219, Ram Nagar",
             "spot": {
                 "edge": 511,
                 "roadPoint": {
@@ -551,7 +1064,7 @@
             }
         },
         {
-            "name": "Flat 305, Sun Residency, Sumer Nagar A",
+            "name": "House 12, Sumer Nagar A",
             "spot": {
                 "edge": 562,
                 "roadPoint": {
@@ -570,7 +1083,7 @@
             }
         },
         {
-            "name": "House 235, Sunder Nagar",
+            "name": "Flat 305, Sun Residency, Sunder Nagar",
             "spot": {
                 "edge": 101,
                 "roadPoint": {
@@ -589,7 +1102,7 @@
             }
         },
         {
-            "name": "Flat 502, Aravali Heights, Sumer Nagar A",
+            "name": "House 235, Sumer Nagar A",
             "spot": {
                 "edge": 335,
                 "roadPoint": {
@@ -608,7 +1121,7 @@
             }
         },
         {
-            "name": "Plot 11-D, Hari Nagar",
+            "name": "Flat 502, Aravali Heights, Hari Nagar",
             "spot": {
                 "edge": 493,
                 "roadPoint": {
@@ -627,7 +1140,7 @@
             }
         },
         {
-            "name": "House 78, Sunder Nagar",
+            "name": "Plot 11-D, Sunder Nagar",
             "spot": {
                 "edge": 95,
                 "roadPoint": {
@@ -646,7 +1159,7 @@
             }
         },
         {
-            "name": "Flat 804, Royal Greens, Sumer Nagar A",
+            "name": "House 78, Sumer Nagar A",
             "spot": {
                 "edge": 563,
                 "roadPoint": {
@@ -665,7 +1178,7 @@
             }
         },
         {
-            "name": "Flat 402, Pink Pearl Apartments, Sumer Nagar A",
+            "name": "Flat 804, Royal Greens, Sumer Nagar A",
             "spot": {
                 "edge": 506,
                 "roadPoint": {
@@ -684,7 +1197,7 @@
             }
         },
         {
-            "name": "House 120, Sumer Nagar A",
+            "name": "Flat 402, Pink Pearl Apartments, Sumer Nagar A",
             "spot": {
                 "edge": 563,
                 "roadPoint": {
@@ -703,7 +1216,7 @@
             }
         },
         {
-            "name": "House 204, U Block",
+            "name": "House 120, U Block",
             "spot": {
                 "edge": 65,
                 "roadPoint": {
@@ -722,7 +1235,7 @@
             }
         },
         {
-            "name": "House 38, Sumer Nagar A",
+            "name": "House 204, Sumer Nagar A",
             "spot": {
                 "edge": 562,
                 "roadPoint": {
@@ -741,7 +1254,7 @@
             }
         },
         {
-            "name": "Flat 104, Aravali Heights, R Block",
+            "name": "House 38, R Block",
             "spot": {
                 "edge": 280,
                 "roadPoint": {
@@ -760,7 +1273,7 @@
             }
         },
         {
-            "name": "House 16, Sunder Nagar",
+            "name": "Flat 104, Aravali Heights, Sunder Nagar",
             "spot": {
                 "edge": 373,
                 "roadPoint": {
@@ -779,7 +1292,7 @@
             }
         },
         {
-            "name": "Flat 101, Royal Greens, Sunder Nagar",
+            "name": "House 16, Sunder Nagar",
             "spot": {
                 "edge": 372,
                 "roadPoint": {
@@ -798,7 +1311,7 @@
             }
         },
         {
-            "name": "Flat 202, Royal Greens, Sunder Nagar",
+            "name": "Flat 101, Royal Greens, Sunder Nagar",
             "spot": {
                 "edge": 33,
                 "roadPoint": {
@@ -817,7 +1330,7 @@
             }
         },
         {
-            "name": "Flat 303, Kesar Towers, Sumer Nagar B",
+            "name": "Flat 202, Royal Greens, Sumer Nagar B",
             "spot": {
                 "edge": 352,
                 "roadPoint": {
@@ -836,7 +1349,7 @@
             }
         },
         {
-            "name": "Flat 702, Kesar Towers, Patrakar Colony",
+            "name": "Flat 303, Kesar Towers, Patrakar Colony",
             "spot": {
                 "edge": 129,
                 "roadPoint": {
@@ -855,7 +1368,7 @@
             }
         },
         {
-            "name": "Flat 405, Sun Residency, R Block",
+            "name": "Flat 702, Kesar Towers, R Block",
             "spot": {
                 "edge": 279,
                 "roadPoint": {
@@ -874,7 +1387,7 @@
             }
         },
         {
-            "name": "House 32, Sumer Nagar A",
+            "name": "Flat 405, Sun Residency, Sumer Nagar A",
             "spot": {
                 "edge": 78,
                 "roadPoint": {
@@ -893,7 +1406,7 @@
             }
         },
         {
-            "name": "Flat 702, Kesar Towers, U Block",
+            "name": "House 32, U Block",
             "spot": {
                 "edge": 375,
                 "roadPoint": {
@@ -912,7 +1425,7 @@
             }
         },
         {
-            "name": "Flat 202, Sun Residency, Patrakar Colony",
+            "name": "Flat 702, Kesar Towers, Patrakar Colony",
             "spot": {
                 "edge": 516,
                 "roadPoint": {
@@ -931,7 +1444,7 @@
             }
         },
         {
-            "name": "Plot 107-A, Sunder Nagar",
+            "name": "Flat 202, Sun Residency, Sunder Nagar",
             "spot": {
                 "edge": 27,
                 "roadPoint": {
@@ -950,7 +1463,7 @@
             }
         },
         {
-            "name": "House 109, Sumer Nagar A",
+            "name": "Plot 107-A, Sumer Nagar A",
             "spot": {
                 "edge": 74,
                 "roadPoint": {
@@ -969,7 +1482,7 @@
             }
         },
         {
-            "name": "House 85, Sunder Nagar",
+            "name": "House 109, Sunder Nagar",
             "spot": {
                 "edge": 0,
                 "roadPoint": {
@@ -988,7 +1501,7 @@
             }
         },
         {
-            "name": "Plot 16-B, Sumer Nagar A",
+            "name": "House 85, Sumer Nagar A",
             "spot": {
                 "edge": 48,
                 "roadPoint": {
@@ -1002,6 +1515,25 @@
                 "outward": {
                     "x": -0.06676606088876724,
                     "y": 0.9977687001228333
+                },
+                "halfWidth": 3.5
+            }
+        },
+        {
+            "name": "Plot 16-B, U Block",
+            "spot": {
+                "edge": 432,
+                "roadPoint": {
+                    "x": 228.00462341308595,
+                    "y": 1076.917724609375
+                },
+                "along": {
+                    "x": 0.953689455986023,
+                    "y": -0.3007931113243103
+                },
+                "outward": {
+                    "x": -0.3007931113243103,
+                    "y": -0.953689455986023
                 },
                 "halfWidth": 3.5
             }
@@ -1106,6 +1638,18 @@
         },
         {
             "position": {
+                "x": 197.8155517578125,
+                "y": 0.0,
+                "z": 1134.952392578125
+            },
+            "along": {
+                "x": -0.9996906518936157,
+                "y": 0.024872297421097757
+            },
+            "color": 1
+        },
+        {
+            "position": {
                 "x": 233.88421630859376,
                 "y": 0.0,
                 "z": 258.3187561035156
@@ -1114,7 +1658,7 @@
                 "x": -0.15460704267024995,
                 "y": -0.98797607421875
             },
-            "color": 1
+            "color": 3
         },
         {
             "position": {
@@ -1126,7 +1670,7 @@
                 "x": 0.9638407230377197,
                 "y": -0.26647889614105227
             },
-            "color": 3
+            "color": 1
         },
         {
             "position": {
@@ -1138,7 +1682,7 @@
                 "x": 0.9808714389801025,
                 "y": -0.19465655088424684
             },
-            "color": 1
+            "color": 0
         },
         {
             "position": {
@@ -1162,7 +1706,7 @@
                 "x": 0.9793392419815064,
                 "y": -0.20222406089305879
             },
-            "color": 0
+            "color": 4
         },
         {
             "position": {
@@ -1174,7 +1718,7 @@
                 "x": 0.27662384510040285,
                 "y": 0.9609782695770264
             },
-            "color": 4
+            "color": 2
         },
         {
             "position": {
@@ -1186,7 +1730,7 @@
                 "x": -0.3919749855995178,
                 "y": -0.9199758768081665
             },
-            "color": 2
+            "color": 3
         },
         {
             "position": {
@@ -1198,7 +1742,7 @@
                 "x": -0.34342288970947268,
                 "y": -0.939180850982666
             },
-            "color": 3
+            "color": 4
         },
         {
             "position": {
@@ -1210,7 +1754,7 @@
                 "x": -0.24863244593143464,
                 "y": -0.9685978889465332
             },
-            "color": 4
+            "color": 1
         },
         {
             "position": {
@@ -1222,7 +1766,7 @@
                 "x": 0.23307061195373536,
                 "y": 0.9724598526954651
             },
-            "color": 1
+            "color": 2
         },
         {
             "position": {
@@ -1234,7 +1778,7 @@
                 "x": 0.3612014055252075,
                 "y": 0.9324877858161926
             },
-            "color": 2
+            "color": 5
         },
         {
             "position": {
@@ -1246,7 +1790,7 @@
                 "x": 0.9480218291282654,
                 "y": -0.31820517778396609
             },
-            "color": 5
+            "color": 4
         },
         {
             "position": {
@@ -1258,7 +1802,7 @@
                 "x": 0.9806399345397949,
                 "y": -0.19581946730613709
             },
-            "color": 4
+            "color": 1
         },
         {
             "position": {
@@ -1270,7 +1814,7 @@
                 "x": -0.9766373038291931,
                 "y": 0.2148943394422531
             },
-            "color": 1
+            "color": 0
         },
         {
             "position": {
@@ -1282,7 +1826,7 @@
                 "x": 0.9983763694763184,
                 "y": 0.05696110054850578
             },
-            "color": 0
+            "color": 3
         },
         {
             "position": {
@@ -1294,7 +1838,7 @@
                 "x": 0.4756251573562622,
                 "y": 0.8796480894088745
             },
-            "color": 3
+            "color": 5
         },
         {
             "position": {
@@ -1306,7 +1850,7 @@
                 "x": 0.03323119133710861,
                 "y": 0.9994477033615112
             },
-            "color": 5
+            "color": 4
         },
         {
             "position": {
@@ -1330,7 +1874,7 @@
                 "x": -0.9448407292366028,
                 "y": 0.3275301158428192
             },
-            "color": 4
+            "color": 5
         },
         {
             "position": {
@@ -1342,7 +1886,7 @@
                 "x": -0.46885424852371218,
                 "y": -0.88327556848526
             },
-            "color": 5
+            "color": 1
         },
         {
             "position": {
@@ -1354,7 +1898,7 @@
                 "x": -0.3151722550392151,
                 "y": -0.9490345120429993
             },
-            "color": 1
+            "color": 3
         },
         {
             "position": {
@@ -1366,7 +1910,7 @@
                 "x": -0.881365180015564,
                 "y": 0.4724355638027191
             },
-            "color": 3
+            "color": 1
         },
         {
             "position": {
@@ -1378,7 +1922,7 @@
                 "x": 0.23307061195373536,
                 "y": 0.9724598526954651
             },
-            "color": 1
+            "color": 0
         },
         {
             "position": {
@@ -1390,7 +1934,7 @@
                 "x": -0.9274128079414368,
                 "y": 0.3740394115447998
             },
-            "color": 0
+            "color": 1
         },
         {
             "position": {
@@ -1414,7 +1958,7 @@
                 "x": 0.9575057625770569,
                 "y": -0.2884139120578766
             },
-            "color": 1
+            "color": 5
         },
         {
             "position": {
@@ -1426,7 +1970,7 @@
                 "x": 0.1589958220720291,
                 "y": 0.9872792959213257
             },
-            "color": 5
+            "color": 1
         },
         {
             "position": {
@@ -1462,7 +2006,7 @@
                 "x": 0.9632558822631836,
                 "y": -0.2685851752758026
             },
-            "color": 1
+            "color": 0
         },
         {
             "position": {
@@ -1474,7 +2018,7 @@
                 "x": -0.9549634456634522,
                 "y": 0.29672351479530337
             },
-            "color": 0
+            "color": 3
         },
         {
             "position": {
@@ -1486,7 +2030,7 @@
                 "x": -0.17195522785186768,
                 "y": -0.9851047992706299
             },
-            "color": 3
+            "color": 2
         },
         {
             "position": {
@@ -1498,7 +2042,7 @@
                 "x": 0.9656869173049927,
                 "y": -0.25970885157585146
             },
-            "color": 2
+            "color": 4
         },
         {
             "position": {
@@ -1510,7 +2054,7 @@
                 "x": 0.25726205110549929,
                 "y": 0.9663416743278503
             },
-            "color": 4
+            "color": 1
         },
         {
             "position": {
@@ -1546,7 +2090,7 @@
                 "x": 0.34488654136657717,
                 "y": 0.9386443495750427
             },
-            "color": 1
+            "color": 4
         },
         {
             "position": {
@@ -1558,7 +2102,7 @@
                 "x": -0.20078213512897492,
                 "y": -0.9796358942985535
             },
-            "color": 4
+            "color": 0
         },
         {
             "position": {
@@ -1594,7 +2138,7 @@
                 "x": 0.9361326098442078,
                 "y": -0.3516470491886139
             },
-            "color": 0
+            "color": 4
         },
         {
             "position": {
@@ -1618,7 +2162,7 @@
                 "x": -0.9828806519508362,
                 "y": 0.18424293398857118
             },
-            "color": 4
+            "color": 0
         },
         {
             "position": {
@@ -1630,7 +2174,7 @@
                 "x": 0.34488654136657717,
                 "y": 0.9386443495750427
             },
-            "color": 0
+            "color": 3
         },
         {
             "position": {
@@ -1642,7 +2186,7 @@
                 "x": -0.5348154306411743,
                 "y": -0.844968855381012
             },
-            "color": 3
+            "color": 4
         },
         {
             "position": {
@@ -1654,7 +2198,7 @@
                 "x": 0.19480012357234956,
                 "y": 0.9808428883552551
             },
-            "color": 4
+            "color": 0
         },
         {
             "position": {
@@ -1666,7 +2210,7 @@
                 "x": 0.9996153712272644,
                 "y": 0.027731720358133317
             },
-            "color": 0
+            "color": 5
         },
         {
             "position": {
@@ -1678,7 +2222,7 @@
                 "x": 0.7674447298049927,
                 "y": 0.641115128993988
             },
-            "color": 5
+            "color": 2
         },
         {
             "position": {
@@ -1690,7 +2234,7 @@
                 "x": -0.2663629651069641,
                 "y": -0.9638727903366089
             },
-            "color": 2
+            "color": 4
         },
         {
             "position": {
@@ -1726,7 +2270,7 @@
                 "x": 0.9810273051261902,
                 "y": -0.19386982917785645
             },
-            "color": 4
+            "color": 0
         },
         {
             "position": {
@@ -1738,7 +2282,7 @@
                 "x": 0.8528623580932617,
                 "y": -0.522135853767395
             },
-            "color": 0
+            "color": 5
         },
         {
             "position": {
@@ -1750,7 +2294,7 @@
                 "x": 0.9741663336753845,
                 "y": -0.22583195567131043
             },
-            "color": 5
+            "color": 0
         },
         {
             "position": {
@@ -1762,7 +2306,7 @@
                 "x": 0.0,
                 "y": -1.0
             },
-            "color": 0
+            "color": 4
         },
         {
             "position": {
@@ -1774,7 +2318,7 @@
                 "x": -0.3081059455871582,
                 "y": -0.9513520002365112
             },
-            "color": 4
+            "color": 2
         },
         {
             "position": {
@@ -1786,7 +2330,7 @@
                 "x": -0.3408932387828827,
                 "y": -0.9401019811630249
             },
-            "color": 2
+            "color": 0
         },
         {
             "position": {
@@ -1798,7 +2342,7 @@
                 "x": -0.9372199177742004,
                 "y": 0.34873899817466738
             },
-            "color": 0
+            "color": 5
         },
         {
             "position": {
@@ -1833,18 +2377,6 @@
             "along": {
                 "x": -0.22314566373825074,
                 "y": -0.9747851490974426
-            },
-            "color": 5
-        },
-        {
-            "position": {
-                "x": 283.53076171875,
-                "y": 0.0,
-                "z": 740.1893310546875
-            },
-            "along": {
-                "x": -0.9612118601799011,
-                "y": 0.275811105966568
             },
             "color": 1
         }
