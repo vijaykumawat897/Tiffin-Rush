@@ -107,7 +107,7 @@ namespace TiffinRush.EditorTools
                 signal.node = node;
                 signal.approaches = neighbours.ToArray();
                 signal.groups = TrafficSignal.GroupApproaches(c, points);
-                signal.stopDistance = TrafficSignal.StopDistanceAt(roads, node);
+                float baseStop = TrafficSignal.StopDistanceAt(roads, node);
                 signal.halfWidths = new float[neighbours.Count];
                 var footTrim = new float[neighbours.Count];
                 if (kerbRadius > 0f)
@@ -126,6 +126,20 @@ namespace TiffinRush.EditorTools
                     }
                     World.JunctionShape.Build(new Vector2(c.x, c.z), arms, footWidth, kerbRadius,
                         new List<Vector2>(), new List<Vector2>(), new float[arms.Count], footTrim);
+                }
+                // Poles stand just past the junction; the stop lines sit before them, so the
+                // light is in front of a rider waiting at the line, not beside or behind them.
+                // Each road gets its own line, so a wide road doesn't push the narrow ones' lines out.
+                var poleD = new float[neighbours.Count];
+                signal.stopDistances = new float[neighbours.Count];
+                signal.stopDistance = 0f;
+                for (int i = 0; i < neighbours.Count; i++)
+                {
+                    float armLength = Vector3.Distance(c, points[i]);
+                    poleD[i] = TrafficSignal.PoleDistance(baseStop, kerbRadius > 0f ? footTrim[i] : 0f);
+                    // A short road squeezes the gap between line and pole; the pole stays on the footpath.
+                    signal.stopDistances[i] = Mathf.Max(poleD[i] + 1f, Mathf.Min(poleD[i] + TrafficSignal.LineBeforePole, armLength - 6f));
+                    signal.stopDistance = Mathf.Max(signal.stopDistance, signal.stopDistances[i]);
                 }
                 int groupCount = 1;
                 foreach (int g in signal.groups) groupCount = Mathf.Max(groupCount, g + 1);
@@ -160,7 +174,7 @@ namespace TiffinRush.EditorTools
 
                     var arm = new GameObject($"Approach {neighbours[i]}").transform;
                     arm.SetParent(root, false);
-                    arm.position = c + outward * Mathf.Max(signal.stopDistance + 1f, footTrim[i] + 0.6f) + left * (half + 0.8f);
+                    arm.position = c + outward * poleD[i] + left * (half + 0.8f);
                     arm.rotation = Quaternion.LookRotation(outward); // head faces the oncoming rider
 
                     Part(PrimitiveType.Cylinder, "Pole", arm, new Vector3(0f, 1.7f, 0f), new Vector3(0.16f, 1.7f, 0.16f), poleMat);
@@ -176,7 +190,7 @@ namespace TiffinRush.EditorTools
 
                     // Stop line across the incoming lane: from the centre line (or divider) to the kerb.
                     float inner = width >= RoadNetwork.DividedWidth ? World.CityGenerator.DividerWidth * 0.5f : 0f;
-                    Vector3 mid = c + outward * signal.stopDistance + left * ((inner + half) * 0.5f);
+                    Vector3 mid = c + outward * signal.stopDistances[i] + left * ((inner + half) * 0.5f);
                     var line = Part(PrimitiveType.Cube, "Stop Line", root, Vector3.zero, new Vector3(half - inner - 0.3f, 0.01f, 0.45f), paint);
                     line.transform.position = new Vector3(mid.x, paintY, mid.z);
                     line.transform.rotation = Quaternion.LookRotation(outward);

@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using TiffinRush.Traffic;
 using UnityEngine.Rendering;
 
 namespace TiffinRush.World
@@ -97,18 +98,24 @@ namespace TiffinRush.World
             var degree = new int[Layout.Nodes.Length];
             foreach (var e in file.edges) { degree[e.a]++; degree[e.b]++; }
             var rules = Layout.Rules;
+            var footTrimAt = new float[file.edges.Length, 2];
             // The divider runs on past bends and colony lanes and to the map's edge; it stops
             // short of junctions with main roads, and leaves a U-turn gap where one is planned.
-            float DividerStop(int node)
+            float DividerStop(int node, int edge, int end)
             {
                 if (degree[node] == 1 || (rules != null && rules.DividerThrough(node))) return 0f;
-                if (rules != null && rules.IsGap(node)) return UTurnGapHalf;
-                return Layout.NodeRadius[node] + DividerGap;
+                // A mid-road U-turn gap stays narrow; a junction marked as a gap opens like any junction.
+                if (rules != null && rules.IsGap(node) && degree[node] <= 2) return UTurnGapHalf;
+                // Open from just past this road's stop line (see TrafficSignal), so turning is roomy.
+                float junctionStop = 5.5f;
+                for (int i = 0; i < file.edges.Length; i++)
+                    if (file.edges[i].a == node || file.edges[i].b == node) junctionStop = Mathf.Max(junctionStop, file.edges[i].width * 0.5f + 1.5f);
+                return Mathf.Max(Layout.NodeRadius[node] + DividerGap, TrafficSignal.StopLine(junctionStop, footTrimAt[edge, end]) + 0.5f);
             }
 
             // Junctions: cornered outlines for asphalt and footpath, and where each road's strip starts.
             var roadTrim = new float[file.edges.Length, 2];
-            var footTrim = new float[file.edges.Length, 2];
+            var footTrim = footTrimAt;
             BuildJunctions(road, foot, roadTrim, footTrim);
 
             for (int i = 0; i < file.edges.Length; i++)
@@ -119,7 +126,7 @@ namespace TiffinRush.World
                 TrimmedStrip(foot, a, b, footTrim[i, 0], footTrim[i, 1], half + CityLayout.FootpathWidth, FootpathY);
                 TrimmedStrip(road, a, b, roadTrim[i, 0], roadTrim[i, 1], half, AsphaltY);
                 if (e.width >= Routing.RoadNetwork.DividedWidth)
-                    Divider(kerb, top, dividerColliders, a, b, DividerStop(e.a), DividerStop(e.b));
+                    Divider(kerb, top, dividerColliders, a, b, DividerStop(e.a, i, 0), DividerStop(e.b, i, 1));
                 else if (e.width >= 9f)
                     Dashes(paint, a, b, roadTrim[i, 0] + 2f, roadTrim[i, 1] + 2f);
             }

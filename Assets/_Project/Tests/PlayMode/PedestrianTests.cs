@@ -341,6 +341,34 @@ namespace TiffinRush.Tests
                 }
             }
             Assert.Greater(poles, 20);
+
+            // Each pole stands ahead of its stop line, so it's in view from the line; dividers stop
+            // just past the line, leaving the junction open.
+            foreach (var signal in Object.FindObjectsByType<TrafficSignal>(FindObjectsSortMode.None))
+            {
+                Vector3 c = signal.transform.position;
+                for (int i = 0; i < signal.approaches.Length; i++)
+                {
+                    var approach = signal.transform.Find($"Approach {signal.approaches[i]}");
+                    var pole = approach ? approach.Find("Pole") : null;
+                    if (!pole) continue;
+                    Vector3 d = pole.position - c;
+                    d.y = 0f;
+                    float along = Vector3.Dot(d, approach.forward);
+                    Assert.Less(along, signal.StopAt(i) - 0.9f, $"{signal.name}: the pole is in front of a rider at the stop line");
+                    Assert.Greater(along, signal.StopAt(i) - 3f, $"{signal.name}: and close enough to read");
+                }
+                var dividers = GameObject.Find("Divider Colliders");
+                if (!dividers) continue;
+                foreach (var col in dividers.GetComponentsInChildren<Collider>())
+                {
+                    Vector3 q = col.ClosestPoint(c) - c;
+                    q.y = 0f;
+                    float nearest = float.MaxValue;
+                    for (int i = 0; i < signal.approaches.Length; i++) nearest = Mathf.Min(nearest, signal.StopAt(i));
+                    Assert.GreaterOrEqual(q.magnitude, nearest - 0.3f, $"{signal.name}: divider reaches past a stop line");
+                }
+            }
         }
 
         [UnityTest]

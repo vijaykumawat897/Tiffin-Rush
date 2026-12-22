@@ -89,6 +89,7 @@ namespace TiffinRush.Traffic
         /// vehicles never have to squeeze past someone waiting.
         /// </summary>
         float JunctionHalf(int node) => manager.JunctionHalfAt(node) + length * 0.5f;
+        float StopHalf(int node, int from) => manager.StopHalfAt(node, from) + length * 0.5f;
 
         /// <summary>One stretch of path: a straight lane or a curve through a junction.</summary>
         struct Piece
@@ -120,7 +121,7 @@ namespace TiffinRush.Traffic
             var p = new Piece
             {
                 a = TrafficLanes.LaneStart(a, b, manager.LaneOffset(fromNode, toNode), JunctionHalf(fromNode)),
-                b = TrafficLanes.StopLine(a, b, manager.LaneOffset(fromNode, toNode), JunctionHalf(toNode))
+                b = TrafficLanes.StopLine(a, b, manager.LaneOffset(fromNode, toNode), StopHalf(toNode, fromNode))
             };
             p.length = Vector3.Distance(p.a, p.b);
             return p;
@@ -132,7 +133,7 @@ namespace TiffinRush.Traffic
             var p = new Piece
             {
                 curve = true,
-                a = TrafficLanes.StopLine(a, b, manager.LaneOffset(fromNode, atNode), JunctionHalf(atNode)),
+                a = TrafficLanes.StopLine(a, b, manager.LaneOffset(fromNode, atNode), StopHalf(atNode, fromNode)),
                 b = TrafficLanes.LaneStart(b, n, manager.LaneOffset(atNode, toNode), JunctionHalf(atNode))
             };
             p.c = TrafficLanes.TurnControl(p.a, TrafficLanes.Dir(a, b), p.b, TrafficLanes.Dir(b, n));

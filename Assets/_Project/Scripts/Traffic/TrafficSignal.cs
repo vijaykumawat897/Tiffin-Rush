@@ -35,6 +35,18 @@ namespace TiffinRush.Traffic
         public float[] halfWidths = new float[0];
         [Tooltip("Metres from the junction centre to the stop lines.")]
         public float stopDistance = 5.5f;
+        [Tooltip("Stop line of each approach (same index as approaches); empty = stopDistance for all.")]
+        public float[] stopDistances = new float[0];
+
+        /// <summary>Metres from the centre to approach i's stop line.</summary>
+        public float StopAt(int i) => stopDistances != null && i >= 0 && i < stopDistances.Length ? stopDistances[i] : stopDistance;
+
+        /// <summary>Stop line of the road coming in from neighbour node 'from'.</summary>
+        public float StopFrom(int from)
+        {
+            for (int i = 0; i < approaches.Length; i++) if (approaches[i] == from) return StopAt(i);
+            return stopDistance;
+        }
 
         [Header("Timing (seconds)")]
         [Tooltip("Green time of each light group (same index as the group numbers).")]
@@ -193,7 +205,7 @@ namespace TiffinRush.Traffic
                 Vector3 u = DirTo(i);
                 float a = Vector3.Dot(rel, u);
                 float side = Mathf.Abs(Vector3.Dot(rel, TrafficLanes.Left(u)));
-                if (a > stopDistance - 0.5f && a < stopDistance + 30f && side < halfWidths[i] + 0.5f)
+                if (a > StopAt(i) - 0.5f && a < StopAt(i) + 30f && side < halfWidths[i] + 0.5f)
                 {
                     along = a;
                     return i;
@@ -251,7 +263,7 @@ namespace TiffinRush.Traffic
             Vector3 u = DirTo(i);
             Vector3 rel = p - Center;
             rel.y = 0f;
-            bool crossed = Vector3.Dot(rel, u) < stopDistance - 0.5f &&
+            bool crossed = Vector3.Dot(rel, u) < StopAt(i) - 0.5f &&
                            Mathf.Abs(Vector3.Dot(rel, TrafficLanes.Left(u))) < halfWidths[i] + 1f;
             if (!crossed || scooter.SpeedKmh < 3f) return;
             if (LightFor(groups[i], Now) != SignalLight.Red) return;
@@ -307,6 +319,17 @@ namespace TiffinRush.Traffic
         /// Stop-line distance at a junction: the same rule traffic uses for where noses stop
         /// (TrafficManager.JunctionHalfAt).
         /// </summary>
+        /// <summary>A pole stands this far past where the straight footpath starts (rounded kerbs).</summary>
+        public const float PoleBack = 0.6f;
+        /// <summary>The stop line is this far before the pole, so a rider waiting at it sees the light just ahead.</summary>
+        public const float LineBeforePole = 2.5f;
+
+        /// <summary>Where an approach's pole stands: past the junction box, and past the kerb curve (rounded kerbs).</summary>
+        public static float PoleDistance(float junctionStop, float footTrim) => Mathf.Max(junctionStop + 1f, footTrim + PoleBack);
+
+        /// <summary>An approach's stop line, before its pole (see PoleDistance).</summary>
+        public static float StopLine(float junctionStop, float footTrim) => PoleDistance(junctionStop, footTrim) + LineBeforePole;
+
         public static float StopDistanceAt(RoadNetwork roads, int node, float junctionHalf = 5.5f)
         {
             float half = junctionHalf;

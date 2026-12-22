@@ -533,10 +533,11 @@ namespace TiffinRush.Traffic
             foreach (var p in people)
             {
                 if (!everywhere && moves >= maxMovesPerTick) break;
-                if (!p || p.IsDown || p.Crossing) continue;
+                if (!p) continue;
                 Vector3 to = p.transform.position - centre;
                 float dist = Flat(to);
                 bool gone = dist > despawnRadius;
+                if (!gone && (p.IsDown || p.Crossing)) continue; // never vanish mid-road in view
                 // Left behind a moving rider and out of view: no use there, move them up ahead.
                 bool behind = moving && dist > behindRadius && Vector3.Dot(to / Mathf.Max(dist, 0.01f), heading) < -0.2f
                               && !InView(cam, p.transform.position);
@@ -613,14 +614,14 @@ namespace TiffinRush.Traffic
                 if (DistanceToSide(spot.e, spot.s, centre) <= max) nearby.Add(spot);
             if (nearby.Count == 0) return false;
             var cam = Camera.main;
-            for (int tries = 0; tries < 40; tries++)
+            for (int tries = 0; tries < 50; tries++)
             {
                 var spot = nearby[Random.Range(0, nearby.Count)];
                 float d = Random.Range(StartD(spot.e), EndD(spot.e));
                 Vector3 at = SidePoint(spot.e, spot.s, d);
                 float dist = Flat(at - centre);
                 if (dist < min || dist > max) continue;
-                if (Crowded(at, p)) continue;
+                if (tries < 40 && Crowded(at, p)) continue; // the last tries take any spot: better close than stranded
                 if (unseen && cam)
                 {
                     Vector3 v = cam.WorldToViewportPoint(at + Vector3.up);

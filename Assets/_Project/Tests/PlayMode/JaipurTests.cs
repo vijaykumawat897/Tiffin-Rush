@@ -434,8 +434,8 @@ namespace TiffinRush.Tests
             outward.y = 0f;
             outward.Normalize();
             Vector3 left = new Vector3(outward.z, 0f, -outward.x); // left of the incoming direction
-            shotCam.transform.position = c + outward * (signal.stopDistance + 9f) + left * 1.8f + Vector3.up * 2.2f;
-            shotCam.transform.LookAt(c + Vector3.up * 1.2f);
+            shotCam.transform.position = c + outward * (signal.StopAt(0) + 1.5f) + left * 2.5f + Vector3.up * 1.6f;
+            shotCam.transform.LookAt(c - outward * 6f + Vector3.up * 1.5f);
             yield return null;
             UIScreenshotTests.Capture(ui, shotCam, "jaipur_signal.png");
             Object.Destroy(shotCam.gameObject);

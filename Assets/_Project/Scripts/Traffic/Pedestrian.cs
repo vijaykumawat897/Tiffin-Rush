@@ -79,6 +79,8 @@ namespace TiffinRush.Traffic
             manager = owner;
             WalkSpeed = speed;
             route.Clear();
+            wp = 0;
+            crossStarted = false;
             BeginWalk(edge, side, forward, along);
             pos = manager.SidePoint(edge, side, along);
             pos.y = GroundY(pos, pos.y);

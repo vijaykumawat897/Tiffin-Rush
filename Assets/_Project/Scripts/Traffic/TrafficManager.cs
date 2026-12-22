@@ -205,6 +205,14 @@ namespace TiffinRush.Traffic
         /// <summary>Distance from junction 'node' to where vehicle noses stop.</summary>
         public float JunctionHalfAt(int node) => nodeHalf != null && node >= 0 && node < nodeHalf.Length ? nodeHalf[node] : junctionHalf;
 
+        /// <summary>Where vehicles coming into 'node' from 'from' stop: at a signal, that road's painted stop line.</summary>
+        public float StopHalfAt(int node, int from)
+        {
+            float half = JunctionHalfAt(node);
+            var signal = TrafficSignal.At(node);
+            return signal ? Mathf.Max(half, signal.StopFrom(from)) : half;
+        }
+
         /// <summary>Roads traffic drives on (see BuildLaneGraph).</summary>
         public IReadOnlyList<Vector2Int> LaneEdges => laneEdges;
 
@@ -236,7 +244,7 @@ namespace TiffinRush.Traffic
                 Vector3 a = roads.nodes[from], b = roads.nodes[to];
                 float offset = LaneOffset(from, to);
                 Vector3 start = TrafficLanes.LaneStart(a, b, offset, JunctionHalfAt(from));
-                Vector3 stop = TrafficLanes.StopLine(a, b, offset, JunctionHalfAt(to));
+                Vector3 stop = TrafficLanes.StopLine(a, b, offset, StopHalfAt(to, from));
                 float along = Random.Range(0.15f, 0.7f);
                 Vector3 pos = Vector3.Lerp(start, stop, along);
 
