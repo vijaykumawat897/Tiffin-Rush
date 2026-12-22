@@ -185,6 +185,7 @@ namespace TiffinRush.Tests
             var profile = RiderProfile.Instance;
             var (edge, d) = LongRoad(m);
             var p = m.People[0];
+            for (int i = 1; i < m.People.Count; i++) m.People[i].gameObject.SetActive(false); // only the one we mean to hit
             ParkScooter(scooter, m.SidePoint(edge, 1, d - 25f), Quaternion.identity, Vector3.zero);
             m.Place(p, edge, 1, d, true);
             yield return new WaitForFixedUpdate();
@@ -296,6 +297,14 @@ namespace TiffinRush.Tests
                 if (Mathf.Abs(across) < 18f) { if (across > 0f) sideA++; else sideB++; }
             }
             Assert.GreaterOrEqual(ahead, 8, "Most of the crowd is ahead of a moving rider");
+            int busiest = 0;
+            foreach (var a in m.People)
+            {
+                int near = 0;
+                foreach (var b in m.People) if (Flat(a.transform.position - b.transform.position) < 10f) near++;
+                busiest = Mathf.Max(busiest, near);
+            }
+            Assert.LessOrEqual(busiest, 4, "No crowd bunched up in one spot");
             Assert.Greater(sideA, 0, "People on the footpath on one side of the road ahead...");
             Assert.Greater(sideB, 0, "...and on the other");
         }
@@ -304,6 +313,34 @@ namespace TiffinRush.Tests
         {
             v.y = 0f;
             return v.magnitude;
+        }
+
+        [UnityTest]
+        public IEnumerator Jaipur_SignalPolesStandOnTheFootpath()
+        {
+            PedestrianManager.CountOverride = 0;
+            yield return Load("Jaipur");
+            var roads = TiffinRush.Routing.RoadNetwork.Instance;
+            int poles = 0;
+            foreach (var signal in Object.FindObjectsByType<TrafficSignal>(FindObjectsSortMode.None))
+            foreach (Transform approach in signal.transform)
+            {
+                var pole = approach.Find("Pole");
+                if (!pole) continue;
+                poles++;
+                Vector3 at = pole.position;
+                for (int e = 0; e < roads.edges.Count; e++)
+                {
+                    Vector3 a = roads.nodes[roads.edges[e].x], b = roads.nodes[roads.edges[e].y];
+                    Vector3 ab = b - a, ap = at - a;
+                    ab.y = 0f;
+                    ap.y = 0f;
+                    float t = Mathf.Clamp01(Vector3.Dot(ap, ab) / Mathf.Max(ab.sqrMagnitude, 1e-4f));
+                    float off = (ap - ab * t).magnitude;
+                    Assert.GreaterOrEqual(off, roads.WidthOf(e) * 0.5f + 0.2f, $"{signal.name} pole stands in road {e}");
+                }
+            }
+            Assert.Greater(poles, 20);
         }
 
         [UnityTest]
@@ -331,6 +368,19 @@ namespace TiffinRush.Tests
             cam.transform.position = someone.transform.position - someone.transform.forward * 9f + Vector3.up * 3f + someone.transform.right * 3f;
             cam.transform.LookAt(someone.transform.position + Vector3.up * 1f);
             UIScreenshotTests.Capture(TiffinRush.UI.GameUI.Instance, cam, "pedestrians_jaipur.png");
+
+            // A signalled junction: people round the kerb curves, poles on the footpath.
+            var signal = Object.FindObjectsByType<TrafficSignal>(FindObjectsSortMode.None)[0];
+            var scooter = Object.FindFirstObjectByType<ScooterController>();
+            Vector3 junction = signal.transform.position;
+            Vector3 approach = (signal.transform.GetChild(0).position - junction);
+            approach.y = 0f;
+            approach.Normalize();
+            scooter.TeleportTo(junction + approach * 30f + Vector3.up * 0.1f, Quaternion.LookRotation(-approach));
+            yield return new WaitForSeconds(6f);
+            cam.transform.position = junction + approach * 26f + Vector3.up * 6f;
+            cam.transform.LookAt(junction);
+            UIScreenshotTests.Capture(TiffinRush.UI.GameUI.Instance, cam, "pedestrians_junction.png");
             Object.Destroy(cam.gameObject);
         }
     }

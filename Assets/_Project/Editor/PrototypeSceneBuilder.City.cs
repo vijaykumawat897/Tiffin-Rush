@@ -110,7 +110,7 @@ namespace TiffinRush.EditorTools
             foreach (var e in layout.File.edges) { roads.edges.Add(new Vector2Int(e.a, e.b)); roads.widths.Add(e.width); }
             roads.dividerGaps.AddRange(layout.DividerGaps);
             var signalNodes = layout.HasMarkers ? layout.MarkedSignals : MapSignalNodes(roads);
-            BuildSignals(roads, signalNodes, 7f);
+            BuildSignals(roads, signalNodes, 7f, CityGenerator.KerbRadius, CityLayout.FootpathWidth);
             WriteMarkers(layout, signalNodes);
             var concrete = Mat("Concrete Wall", new Color(0.55f, 0.55f, 0.55f));
             const float wallH = 1.5f;

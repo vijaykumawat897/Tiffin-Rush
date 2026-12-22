@@ -88,6 +88,26 @@ namespace TiffinRush.Tests
         }
 
         [Test]
+        public void WalkPath_FollowsTheMiddleOfTheFootpathRoundTheKerb()
+        {
+            // Crossroads of two 10 m roads, 4 m kerb curves, 1.5 m footpaths.
+            var arms = new List<JunctionShape.Arm> { Arm(1, 0, 5f), Arm(0, 1, 5f), Arm(-1, 0, 5f), Arm(0, -1, 5f) };
+            var walk = new List<Vector2>[4];
+            var footTrim = new float[4];
+            JunctionShape.Build(Vector2.zero, arms, 1.5f, 4f, new List<Vector2>(), new List<Vector2>(), new float[4], footTrim, walk);
+            var corner = walk[0]; // east road's north side round to the north road's east side
+            Assert.GreaterOrEqual(corner.Count, 3, "A curve, not a shortcut");
+            var kerbCentre = new Vector2(9f, 9f);
+            foreach (var p in corner)
+                Assert.AreEqual(3.25f, Vector2.Distance(p, kerbCentre), 0.01f, "Half a footpath inside the 4 m kerb curve");
+            Assert.AreEqual(new Vector2(9f, 5.75f).x, corner[0].x, 0.01f);
+            Assert.AreEqual(5.75f, corner[0].y, 0.01f, "Starts in the middle of the east road's footpath...");
+            Assert.AreEqual(footTrim[0], corner[0].x, 0.01f, "...where its straight stretch starts");
+            Assert.AreEqual(5.75f, corner[corner.Count - 1].x, 0.01f, "Ends in the middle of the north road's footpath");
+            Assert.AreEqual(footTrim[1], corner[corner.Count - 1].y, 0.01f);
+        }
+
+        [Test]
         public void DeadEnd_EndsSquare()
         {
             var ring = new List<Vector2>();

@@ -4,6 +4,7 @@ using TiffinRush.Core;
 using TiffinRush.Delivery;
 using TiffinRush.Routing;
 using TiffinRush.Vehicle;
+using TiffinRush.World;
 
 namespace TiffinRush.Traffic
 {
@@ -40,6 +41,10 @@ namespace TiffinRush.Traffic
         public float aheadMin = 80f, aheadMax = 110f;
         [Tooltip("People further behind a moving rider than this, out of view, are moved up ahead.")]
         public float behindRadius = 50f;
+        [Tooltip("A newly placed person keeps at least this far from everyone else (no queues of new arrivals).")]
+        public float minSpacing = 7f;
+        [Tooltip("At most this many people are moved up ahead every half second, so they spread along the road.")]
+        public int maxMovesPerTick = 3;
         [Tooltip("Road width used when the road network records none (grid town).")]
         public float defaultRoadWidth = 10f;
         public float footpathWidth = 1.5f;
@@ -56,6 +61,8 @@ namespace TiffinRush.Traffic
         RoadNetwork roads;
         List<int>[] nodeEdges; // edges at each node, counter-clockwise from above
         float[] setback;
+        float[] trim;                  // per edge end (e*2: A end, e*2+1: B end): where its straight footpath starts
+        List<Vector3>[][] cornerPaths; // per node, per corner (from nodeEdges[n][k] to the next): the footpath's middle
         bool[] validSide;
         readonly List<Pedestrian> people = new List<Pedestrian>();
         ScooterController scooter;
@@ -143,13 +150,13 @@ namespace TiffinRush.Traffic
         /// <summary>Where the footpath's straight part starts and ends (it curves round the corners beyond).</summary>
         public float StartD(int e)
         {
-            float len = Length(e), a = setback[A(e)], b = setback[B(e)];
+            float len = Length(e), a = trim[e * 2], b = trim[e * 2 + 1];
             return a + b <= len ? a : len * a / Mathf.Max(0.01f, a + b);
         }
 
         public float EndD(int e)
         {
-            float len = Length(e), a = setback[A(e)], b = setback[B(e)];
+            float len = Length(e), a = trim[e * 2], b = trim[e * 2 + 1];
             return a + b <= len ? len - b : len * a / Mathf.Max(0.01f, a + b);
         }
 
@@ -194,6 +201,14 @@ namespace TiffinRush.Traffic
                 else setback[n] = 0.5f;
             }
 
+            trim = new float[edges * 2];
+            for (int e = 0; e < edges; e++)
+            {
+                trim[e * 2] = setback[A(e)];
+                trim[e * 2 + 1] = setback[B(e)];
+            }
+            if (kerbRadius > 0f) BuildCorners();
+
             validSide = new bool[edges * 2];
             int mask = ~VehicleMask;
             for (int e = 0; e < edges; e++)
@@ -212,6 +227,46 @@ namespace TiffinRush.Traffic
                     ok = hits >= 2;
                 }
                 validSide[e * 2 + (s > 0 ? 1 : 0)] = ok;
+            }
+        }
+
+        /// <summary>
+        /// Rounded kerbs (map cities): the exact footpath corners the city was drawn with
+        /// (JunctionShape, as CityGenerator uses it), so people follow the curve of the kerb and
+        /// start each straight stretch where it really starts.
+        /// </summary>
+        void BuildCorners()
+        {
+            cornerPaths = new List<Vector3>[roads.nodes.Count][];
+            var arms = new List<JunctionShape.Arm>();
+            var roadRing = new List<Vector2>();
+            var footRing = new List<Vector2>();
+            for (int n = 0; n < roads.nodes.Count; n++)
+            {
+                var list = nodeEdges[n];
+                int m = list.Count;
+                if (m < 2) continue;
+                Vector3 c3 = Node(n);
+                var c = new Vector2(c3.x, c3.z);
+                arms.Clear();
+                foreach (int e in list)
+                {
+                    Vector3 u = Out(e, n);
+                    arms.Add(new JunctionShape.Arm { dir = new Vector2(u.x, u.z), half = Half(e), length = Length(e) });
+                }
+                var roadTrim = new float[m];
+                var footTrim = new float[m];
+                var walk = new List<Vector2>[m];
+                JunctionShape.Build(c, arms, footpathWidth, kerbRadius, roadRing, footRing, roadTrim, footTrim, walk);
+                cornerPaths[n] = new List<Vector3>[m];
+                for (int k = 0; k < m; k++)
+                {
+                    int e = list[k];
+                    trim[e * 2 + (n == A(e) ? 0 : 1)] = footTrim[k] + 0.2f;
+                    var pts = new List<Vector3>(walk[k].Count);
+                    foreach (var p in walk[k]) pts.Add(new Vector3(p.x, c3.y, p.y));
+                    cornerPaths[n][k] = pts;
+                }
             }
         }
 
@@ -251,7 +306,7 @@ namespace TiffinRush.Traffic
             if (r > 0f && Intersect(c + Normal(e1) * (s1 * (Half(e1) + r)), u1, c + Normal(e2) * (s2 * (Half(e2) + r)), u2, out var centre))
             {
                 Vector3 toFoot = foot - centre;
-                if (toFoot.sqrMagnitude > 1e-4f) mid = centre + toFoot.normalized * (r + footpathWidth * 0.5f);
+                if (toFoot.sqrMagnitude > 1e-4f) mid = centre + toFoot.normalized * Mathf.Max(0f, r - footpathWidth * 0.5f);
             }
             float far = (mid - c).magnitude;
             if (far > setback[node] * 2f + 4f) return null; // a very sharp angle: no sensible corner
@@ -326,10 +381,37 @@ namespace TiffinRush.Traffic
         // Round the corner from one footpath to the next; optionally walk on along the second one.
         void Corner(Pedestrian p, int e1, int s1, int e2, int s2, int node, bool thenWalk)
         {
-            var mid = CornerMid(e1, s1, e2, s2, node);
-            if (mid.HasValue) p.AddWaypoint(mid.Value, false);
+            if (!AddCornerPath(p, e1, s1, e2, node))
+            {
+                var mid = CornerMid(e1, s1, e2, s2, node);
+                if (mid.HasValue) p.AddWaypoint(mid.Value, false);
+            }
             p.AddWaypoint(SidePoint(e2, s2, NodeD(e2, node)), false);
             if (thenWalk) p.SetNext(e2, s2, node == A(e2), NodeD(e2, node));
+        }
+
+        // The kerb-following corner from the city's own junction shape, forwards or backwards.
+        bool AddCornerPath(Pedestrian p, int e1, int s1, int e2, int node)
+        {
+            if (cornerPaths == null || cornerPaths[node] == null) return false;
+            var list = nodeEdges[node];
+            int m = list.Count;
+            for (int k = 0; k < m; k++)
+            {
+                int a = list[k], b = list[(k + 1) % m];
+                var path = cornerPaths[node][k];
+                if (a == e1 && b == e2 && s1 == LeftSide(e1, node))
+                {
+                    for (int i = 0; i < path.Count; i++) p.AddWaypoint(path[i], false);
+                    return true;
+                }
+                if (a == e2 && b == e1 && s1 == -LeftSide(e1, node))
+                {
+                    for (int i = path.Count - 1; i >= 0; i--) p.AddWaypoint(path[i], false);
+                    return true;
+                }
+            }
+            return false;
         }
 
         /// <summary>Straight across the road here, then on in the same direction on the far side.</summary>
@@ -447,8 +529,10 @@ namespace TiffinRush.Traffic
                 if (p && Flat(p.transform.position - centre) > despawnRadius) far++;
             // The rider jumped (a tow, a new shift): fill the streets round them straight away.
             bool everywhere = far > people.Count / 2;
+            int moves = 0;
             foreach (var p in people)
             {
+                if (!everywhere && moves >= maxMovesPerTick) break;
                 if (!p || p.IsDown || p.Crossing) continue;
                 Vector3 to = p.transform.position - centre;
                 float dist = Flat(to);
@@ -457,6 +541,7 @@ namespace TiffinRush.Traffic
                 bool behind = moving && dist > behindRadius && Vector3.Dot(to / Mathf.Max(dist, 0.01f), heading) < -0.2f
                               && !InView(cam, p.transform.position);
                 if (!gone && !behind) continue;
+                moves++;
                 if (everywhere) Relocate(p, centre, 10f, activeRadius, false);
                 else if (!RelocateAhead(p, centre, heading)) Relocate(p, centre, respawnMin, activeRadius, true);
             }
@@ -507,6 +592,7 @@ namespace TiffinRush.Traffic
                 if (along < aheadMin || to.magnitude > aheadMax) continue;
                 if (tries < 40 && across > 18f) continue; // first try the road straight ahead
                 if (across > along) continue;             // ahead, not off to the side
+                if (Crowded(at, p)) continue;
                 p.Init(this, spot.e, spot.s, Random.value < 0.5f, d, p.WalkSpeed);
                 return true;
             }
@@ -534,6 +620,7 @@ namespace TiffinRush.Traffic
                 Vector3 at = SidePoint(spot.e, spot.s, d);
                 float dist = Flat(at - centre);
                 if (dist < min || dist > max) continue;
+                if (Crowded(at, p)) continue;
                 if (unseen && cam)
                 {
                     Vector3 v = cam.WorldToViewportPoint(at + Vector3.up);
@@ -541,6 +628,19 @@ namespace TiffinRush.Traffic
                 }
                 p.Init(this, spot.e, spot.s, Random.value < 0.5f, d, p.WalkSpeed);
                 return true;
+            }
+            return false;
+        }
+
+        bool Crowded(Vector3 at, Pedestrian self)
+        {
+            float min2 = minSpacing * minSpacing;
+            foreach (var other in people)
+            {
+                if (!other || other == self) continue;
+                Vector3 d = other.transform.position - at;
+                d.y = 0f;
+                if (d.sqrMagnitude < min2) return true;
             }
             return false;
         }

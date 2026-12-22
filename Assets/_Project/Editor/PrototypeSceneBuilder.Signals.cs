@@ -71,7 +71,8 @@ namespace TiffinRush.EditorTools
             return chosen;
         }
 
-        static void BuildSignals(RoadNetwork roads, List<int> signalNodes, float fallbackWidth)
+        /// <param name="kerbRadius">Rounded kerbs (map cities, 0 for the grid town): poles stand back where the straight footpath starts, not out in the curve of the road.</param>
+        static void BuildSignals(RoadNetwork roads, List<int> signalNodes, float fallbackWidth, float kerbRadius = 0f, float footWidth = 1.5f)
         {
             var parent = new GameObject("Traffic Signals").transform;
             var poleMat = Mat("Signal Pole", new Color(0.18f, 0.19f, 0.2f));
@@ -108,6 +109,24 @@ namespace TiffinRush.EditorTools
                 signal.groups = TrafficSignal.GroupApproaches(c, points);
                 signal.stopDistance = TrafficSignal.StopDistanceAt(roads, node);
                 signal.halfWidths = new float[neighbours.Count];
+                var footTrim = new float[neighbours.Count];
+                if (kerbRadius > 0f)
+                {
+                    var arms = new List<World.JunctionShape.Arm>();
+                    for (int i = 0; i < neighbours.Count; i++)
+                    {
+                        Vector3 d = points[i] - c;
+                        d.y = 0f;
+                        arms.Add(new World.JunctionShape.Arm
+                        {
+                            dir = new Vector2(d.x, d.z).normalized,
+                            half = TrafficSignal.RoadWidth(roads, node, neighbours[i], fallbackWidth) * 0.5f,
+                            length = d.magnitude
+                        });
+                    }
+                    World.JunctionShape.Build(new Vector2(c.x, c.z), arms, footWidth, kerbRadius,
+                        new List<Vector2>(), new List<Vector2>(), new float[arms.Count], footTrim);
+                }
                 int groupCount = 1;
                 foreach (int g in signal.groups) groupCount = Mathf.Max(groupCount, g + 1);
                 // The widest road gets the long green (10 s); narrower cross roads get 5 s.
@@ -141,7 +160,7 @@ namespace TiffinRush.EditorTools
 
                     var arm = new GameObject($"Approach {neighbours[i]}").transform;
                     arm.SetParent(root, false);
-                    arm.position = c + outward * (signal.stopDistance + 1f) + left * (half + 0.8f);
+                    arm.position = c + outward * Mathf.Max(signal.stopDistance + 1f, footTrim[i] + 0.6f) + left * (half + 0.8f);
                     arm.rotation = Quaternion.LookRotation(outward); // head faces the oncoming rider
 
                     Part(PrimitiveType.Cylinder, "Pole", arm, new Vector3(0f, 1.7f, 0f), new Vector3(0.16f, 1.7f, 0.16f), poleMat);

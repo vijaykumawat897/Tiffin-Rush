@@ -36,8 +36,20 @@ namespace TiffinRush.World
         /// wider curve so they never end in a spike.
         /// </summary>
         public static void Build(Vector2 centre, IReadOnlyList<Arm> arms, float footWidth, float kerbRadius,
-            List<Vector2> roadRing, List<Vector2> footRing, float[] roadTrim, float[] footTrim)
+            List<Vector2> roadRing, List<Vector2> footRing, float[] roadTrim, float[] footTrim) =>
+            Build(centre, arms, footWidth, kerbRadius, roadRing, footRing, roadTrim, footTrim, null);
+
+        /// <summary>
+        /// As above, and the path down the middle of the footpath round each corner, for people
+        /// walking it: walk[i] runs from arm i's counter-clockwise side to the next arm round
+        /// (empty where the footpaths simply meet in a straight line). Each arm's straight
+        /// footpath starts footTrim[i] from the centre.
+        /// </summary>
+        public static void Build(Vector2 centre, IReadOnlyList<Arm> arms, float footWidth, float kerbRadius,
+            List<Vector2> roadRing, List<Vector2> footRing, float[] roadTrim, float[] footTrim, List<Vector2>[] walk)
         {
+            if (walk != null)
+                for (int i = 0; i < walk.Length; i++) (walk[i] ??= new List<Vector2>()).Clear();
             roadRing.Clear();
             footRing.Clear();
             int m = arms.Count;
@@ -65,6 +77,8 @@ namespace TiffinRush.World
                 float halfA = Mathf.Min(A.length * 0.5f, MaxReach), halfB = Mathf.Min(B.length * 0.5f, MaxReach);
                 var road = roadCorner[k] = new List<Vector2>();
                 var foot = footCorner[k] = new List<Vector2>();
+                var path = walk != null && i < walk.Length ? walk[i] : null;
+                Vector2 midA = centre + li * (A.half + footWidth * 0.5f), midB = centre - lj * (B.half + footWidth * 0.5f);
                 float cross = A.dir.x * B.dir.y - A.dir.y * B.dir.x;
                 bool done = false;
 
@@ -95,10 +109,19 @@ namespace TiffinRush.World
                             {
                                 Vector2 fa = o - li * footRadius, fb = o + lj * footRadius;
                                 Arc(o, fa, fb, footRadius, foot);
+                                if (path != null)
+                                {
+                                    float mid = radius - footWidth * 0.5f;
+                                    Arc(o, o - li * mid, o + lj * mid, mid, path);
+                                }
                                 footTrim[i] = Mathf.Max(footTrim[i], Vector2.Dot(fa - centre, A.dir));
                                 footTrim[j] = Mathf.Max(footTrim[j], Vector2.Dot(fb - centre, B.dir));
                             }
-                            else SharpFoot(footA, A.dir, footB, B.dir, cross, i, j, foot, footTrim);
+                            else
+                            {
+                                SharpFoot(footA, A.dir, footB, B.dir, cross, i, j, foot, footTrim);
+                                SharpPath(midA, A.dir, midB, B.dir, cross, path);
+                            }
                         }
                         else
                         {
@@ -106,6 +129,7 @@ namespace TiffinRush.World
                             roadTrim[i] = Mathf.Max(roadTrim[i], Mathf.Max(0f, s));
                             roadTrim[j] = Mathf.Max(roadTrim[j], Mathf.Max(0f, u));
                             SharpFoot(footA, A.dir, footB, B.dir, cross, i, j, foot, footTrim);
+                            SharpPath(midA, A.dir, midB, B.dir, cross, path);
                         }
                         done = true;
                     }
@@ -117,6 +141,8 @@ namespace TiffinRush.World
                         road.Add(edgeB + B.dir * tb);
                         foot.Add(footA + A.dir * ta);
                         foot.Add(footB + B.dir * tb);
+                        path?.Add(midA + A.dir * ta);
+                        path?.Add(midB + B.dir * tb);
                         roadTrim[i] = Mathf.Max(roadTrim[i], ta);
                         roadTrim[j] = Mathf.Max(roadTrim[j], tb);
                         footTrim[i] = Mathf.Max(footTrim[i], ta);
@@ -169,6 +195,13 @@ namespace TiffinRush.World
             foot.Add(footA + da * s);
             footTrim[i] = Mathf.Max(footTrim[i], Mathf.Max(0f, s));
             footTrim[j] = Mathf.Max(footTrim[j], Mathf.Max(0f, u));
+        }
+
+        static void SharpPath(Vector2 midA, Vector2 da, Vector2 midB, Vector2 db, float cross, List<Vector2> path)
+        {
+            if (path == null) return;
+            Intersect(midA, da, midB, db, cross, out float s, out _);
+            path.Add(midA + da * s);
         }
 
         /// <summary>Points along the short arc round 'o' from 'from' to 'to'.</summary>
