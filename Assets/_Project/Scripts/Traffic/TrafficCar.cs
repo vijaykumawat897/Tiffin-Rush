@@ -262,7 +262,24 @@ namespace TiffinRush.Traffic
             {
                 float toStop = pathLength - s;
                 bool claimed = manager.IsClaimedBy(to, this);
-                if (toStop < 12f)
+
+                // Traffic lights: stop on red, and on yellow when there is room to stop.
+                bool lightSaysStop = false;
+                var signal = TrafficSignal.At(to);
+                if (signal)
+                {
+                    var light = signal.LightFrom(from);
+                    float stopping = speed * speed / (2f * braking) + 0.5f;
+                    if (light == SignalLight.Red) lightSaysStop = !claimed || toStop > stopping;
+                    else if (light == SignalLight.Yellow) lightSaysStop = toStop > stopping;
+                    if (lightSaysStop && claimed)
+                    {
+                        manager.Release(to, this);
+                        claimed = false;
+                    }
+                }
+
+                if (toStop < 12f && !lightSaysStop)
                 {
                     // Enter only if the way through AND room on the far side are free
                     // ("don't block the box"); otherwise give the junction to someone else.
@@ -281,7 +298,8 @@ namespace TiffinRush.Traffic
                 {
                     limit = Mathf.Min(limit, TrafficLanes.StoppingSpeed(toStop - 0.3f, braking));
                     WaitingAtJunction = toStop < 3f;
-                    if (BlockedBy.Length == 0 && toStop < 3f) BlockedBy = "junction " + to + " held by " + manager.OwnerOf(to);
+                    if (BlockedBy.Length == 0 && toStop < 3f)
+                        BlockedBy = lightSaysStop ? "red light at " + to : "junction " + to + " held by " + manager.OwnerOf(to);
                 }
             }
 

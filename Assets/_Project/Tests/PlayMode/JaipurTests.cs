@@ -106,6 +106,24 @@ namespace TiffinRush.Tests
         }
 
         [UnityTest]
+        public IEnumerator Signals_AtMainJunctions_PolesClearOfBuildings()
+        {
+            yield return Load();
+            yield return null;
+            Assert.GreaterOrEqual(TiffinRush.Traffic.TrafficSignal.All.Count, 4, "Main-road junctions get traffic lights");
+            foreach (var s in TiffinRush.Traffic.TrafficSignal.All)
+            {
+                Assert.GreaterOrEqual(s.GroupCount, 2, $"Signal {s.node} has at least two phases");
+                foreach (Transform arm in s.transform)
+                {
+                    if (!arm.name.StartsWith("Approach")) continue;
+                    Assert.IsFalse(HitsBuilding(arm.position + Vector3.up * 1.5f, new Vector3(0.2f, 1.2f, 0.2f), arm.rotation),
+                        $"Signal pole {s.node}/{arm.name} stands inside a building");
+                }
+            }
+        }
+
+        [UnityTest]
         public IEnumerator Traffic_NeverGridlocks_OverFiveMinutes()
         {
             yield return Load();
@@ -123,7 +141,7 @@ namespace TiffinRush.Tests
                 yield return new WaitForFixedUpdate();
                 simulated += Time.fixedDeltaTime;
                 foreach (var car in traffic.Cars)
-                    if (car.StoppedFor > 25f && car.StoppedFor > worst)
+                    if (car.StoppedFor > 60f && car.StoppedFor > worst)
                     {
                         worst = car.StoppedFor;
                         report.Clear();
@@ -340,6 +358,18 @@ namespace TiffinRush.Tests
             shotCam.transform.position = home.position - home.forward * 9f + Vector3.up * 3.5f;
             shotCam.transform.LookAt(home.position + home.forward * 5f + Vector3.up * 2f);
             UIScreenshotTests.Capture(ui, shotCam, "jaipur_home.png");
+
+            // A signalled junction as a rider sees it, waiting at the stop line.
+            var signal = TiffinRush.Traffic.TrafficSignal.All[0];
+            var roads = TiffinRush.Routing.RoadNetwork.Instance;
+            Vector3 c = signal.transform.position, outward = (roads.nodes[signal.approaches[0]] - c);
+            outward.y = 0f;
+            outward.Normalize();
+            Vector3 left = new Vector3(outward.z, 0f, -outward.x); // left of the incoming direction
+            shotCam.transform.position = c + outward * (signal.stopDistance + 9f) + left * 1.8f + Vector3.up * 2.2f;
+            shotCam.transform.LookAt(c + Vector3.up * 1.2f);
+            yield return null;
+            UIScreenshotTests.Capture(ui, shotCam, "jaipur_signal.png");
             Object.Destroy(shotCam.gameObject);
             GameSettings.City = "rushtown";
         }

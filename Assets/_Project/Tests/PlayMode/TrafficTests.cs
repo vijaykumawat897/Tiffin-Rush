@@ -107,7 +107,7 @@ namespace TiffinRush.Tests
                 yield return new WaitForFixedUpdate();
                 simulated += Time.fixedDeltaTime;
                 foreach (var car in traffic.Cars)
-                    if (car.StoppedFor > 25f && car.StoppedFor > worst)
+                    if (car.StoppedFor > 60f && car.StoppedFor > worst)
                     {
                         worst = car.StoppedFor;
                         report.Clear();

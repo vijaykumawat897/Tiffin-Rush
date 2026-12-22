@@ -111,6 +111,8 @@ namespace TiffinRush.EditorTools
             foreach (var n in layout.Nodes) roads.nodes.Add(new Vector3(n.x, 0f, n.y));
             foreach (var e in layout.File.edges) { roads.edges.Add(new Vector2Int(e.a, e.b)); roads.widths.Add(e.width); }
             roads.dividerGaps.AddRange(layout.DividerGaps);
+            var signalNodes = MapSignalNodes(roads, 60f, 14);
+            BuildSignals(roads, signalNodes, 7f);
             var concrete = Mat("Concrete Wall", new Color(0.55f, 0.55f, 0.55f));
             const float wallH = 1.5f;
             Box("Wall W", town, new Vector3(-0.5f, wallH / 2f, size / 2f), new Vector3(1f, wallH, size + 2f), concrete);
@@ -205,7 +207,7 @@ namespace TiffinRush.EditorTools
             EditorSceneManager.SaveScene(scene, scenePath);
             SetBuildScenes();
             AssetDatabase.SaveAssets();
-            Debug.Log($"[TiffinRush] {layout.File.name} scene built: {scenePath} ({placed} restaurants, {pumps} pumps, {customers} customers).");
+            Debug.Log($"[TiffinRush] {layout.File.name} scene built: {scenePath} ({placed} restaurants, {pumps} pumps, {customers} customers, {signalNodes.Count} signals).");
         }
 
         /// <summary>

@@ -105,6 +105,7 @@ namespace TiffinRush.EditorTools
             BuildRoadMarkings(town);
             var roads = town.gameObject.AddComponent<RoadNetwork>();
             roads.BuildGrid(new Vector3(-Pitch / 2f, 0f, -Pitch / 2f), Pitch, Blocks + 1, Blocks + 1); // road centre lines and junctions
+            BuildSignals(roads, GridSignalNodes(Blocks + 1, Blocks + 1), RoadWidth);
             BuildBoundary(town);
             SetStaticRecursive(town.gameObject);
 
