@@ -85,6 +85,7 @@ namespace TiffinRush.Tests
             var fuel = scooter.GetComponent<ScooterFuel>();
             float baseSpeed = scooter.maxSpeedKmh, baseBrake = scooter.brakeDeceleration, baseRange = fuel.tankRangeKm;
 
+            profile.TrySpend(profile.Money - 150); // a rider with Rs 150 (the testing wallet is bigger)
             Assert.IsFalse(profile.TryBuyUpgrade(UpgradeId.Engine), "A new rider can't afford the engine");
             profile.DebugGrant(5000, 400); // level 3
             Assert.IsTrue(profile.TryBuyUpgrade(UpgradeId.Engine));
@@ -135,12 +136,12 @@ namespace TiffinRush.Tests
             var setup = ScooterSetup.Instance;
             Assert.IsNotEmpty(setup.paintedParts);
             Assert.IsTrue(profile.TryPaint(1));
-            Assert.AreEqual(150 - UpgradeCatalog.PaintPrice, profile.Money);
+            Assert.AreEqual(profile.startingMoney - UpgradeCatalog.PaintPrice, profile.Money);
             var color = setup.paintedParts[0].sharedMaterial.color;
             Assert.Less(Vector4.Distance(color, UpgradeCatalog.Paints[1].color), 0.01f);
 
             Assert.IsTrue(profile.TryPaint(0), "The starting colour is always free");
-            Assert.AreEqual(150 - UpgradeCatalog.PaintPrice, profile.Money);
+            Assert.AreEqual(profile.startingMoney - UpgradeCatalog.PaintPrice, profile.Money);
         }
 
         [UnityTest]

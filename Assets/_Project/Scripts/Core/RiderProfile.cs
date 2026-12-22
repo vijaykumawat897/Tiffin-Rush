@@ -15,7 +15,8 @@ namespace TiffinRush.Core
         public static RiderProfile Instance { get; private set; }
 
         [Tooltip("Money for a brand-new rider (rupees).")]
-        public int startingMoney = 150;
+        // TESTING: Rs 100000 so everything can be tried. Set back to 150 before launch.
+        public int startingMoney = 100000;
 
         public int Money { get; private set; }
         public int TotalXp { get; private set; }

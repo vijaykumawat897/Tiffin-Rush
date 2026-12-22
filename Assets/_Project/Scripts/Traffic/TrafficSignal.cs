@@ -11,8 +11,9 @@ namespace TiffinRush.Traffic
 
     /// <summary>
     /// Traffic lights at one junction. Roads pointing the same way share a group; the groups take
-    /// turns: green, yellow, then a short all-red. Traffic stops at the stop line on red (and on
-    /// yellow when it can). A rider who crosses a stop line on red gets a fine.
+    /// turns: green, yellow, then a short all-red; the widest road gets the longest green. Traffic
+    /// stops at the stop line on red (and on yellow when it can), except to turn left, which is
+    /// always free. A rider who goes straight or turns right on red gets a fine.
     /// The scene builder places the poles and fills in the approaches.
     /// </summary>
     public class TrafficSignal : MonoBehaviour
@@ -36,9 +37,12 @@ namespace TiffinRush.Traffic
         public float stopDistance = 5.5f;
 
         [Header("Timing (seconds)")]
+        [Tooltip("Green time of each light group (same index as the group numbers).")]
+        public float[] groupGreen = new float[0];
+        [Tooltip("Green time of a group not listed in groupGreen.")]
         public float green = 10f;
-        public float yellow = 2.5f;
-        public float allRed = 1.5f;
+        public float yellow = 2f;
+        public float allRed = 1f;
         [Tooltip("Where in the cycle this junction starts, so neighbours are not in step.")]
         public float offset;
 
@@ -47,12 +51,15 @@ namespace TiffinRush.Traffic
         public Material redOn, yellowOn, greenOn, lampOff;
 
         [Header("Fine")]
-        public int redLightFine = 50;
+        public int redLightFine = 20;
 
         int shownPhase = -1;
         ScooterController scooter;
-        int riderApproach = -1;
+        int riderApproach = -1;   // the road the rider is on, near this junction
+        int jumpedFrom = -1;      // crossed this road's stop line on red; judged by where they leave
+        float jumpedTimer;
         float fineCooldown;
+        Vector3[] dirs;           // junction centre -> each road
 
         int groupCount
         {
@@ -67,7 +74,18 @@ namespace TiffinRush.Traffic
         public int GroupCount => groupCount;
         public Vector3 Center => transform.position;
 
-        public float CycleLength => groupCount * (green + yellow + allRed);
+        public float GreenOf(int group) => group >= 0 && group < groupGreen.Length && groupGreen[group] > 0f ? groupGreen[group] : green;
+        float Slot(int group) => GreenOf(group) + yellow + allRed;
+
+        public float CycleLength
+        {
+            get
+            {
+                float t = 0f;
+                for (int g = 0; g < groupCount; g++) t += Slot(g);
+                return t;
+            }
+        }
 
         void OnEnable()
         {
@@ -81,15 +99,22 @@ namespace TiffinRush.Traffic
             all.Remove(this);
         }
 
+        void PhaseAt(float t, out int active, out float inSlot)
+        {
+            float c = Mathf.Repeat(t + offset, CycleLength);
+            int count = groupCount;
+            active = 0;
+            while (active < count - 1 && c >= Slot(active)) { c -= Slot(active); active++; }
+            inSlot = c;
+        }
+
         /// <summary>The light group 'group' sees at time t.</summary>
         public SignalLight LightFor(int group, float t)
         {
-            float slot = green + yellow + allRed;
-            float c = Mathf.Repeat(t + offset, slot * groupCount);
-            int active = Mathf.FloorToInt(c / slot);
+            PhaseAt(t, out int active, out float inSlot);
             if (active != group) return SignalLight.Red;
-            float inSlot = c - active * slot;
-            return inSlot < green ? SignalLight.Green : inSlot < green + yellow ? SignalLight.Yellow : SignalLight.Red;
+            float g = GreenOf(group);
+            return inSlot < g ? SignalLight.Green : inSlot < g + yellow ? SignalLight.Yellow : SignalLight.Red;
         }
 
         float Now => Time.time;
@@ -101,14 +126,14 @@ namespace TiffinRush.Traffic
             return i < 0 ? SignalLight.Green : LightFor(groups[i], Now);
         }
 
-        /// <summary>Seconds of yellow left for that approach (0 when not yellow).</summary>
-        public float YellowLeft(int fromNode)
+        /// <summary>
+        /// Traffic keeps left, so a left turn crosses nobody's path: it is free on red.
+        /// True when going from 'a' through 'at' to 'b' bends left by more than about 30 degrees.
+        /// </summary>
+        public static bool IsLeftTurn(Vector3 a, Vector3 at, Vector3 b)
         {
-            int i = System.Array.IndexOf(approaches, fromNode);
-            if (i < 0) return 0f;
-            float slot = green + yellow + allRed;
-            float c = Mathf.Repeat(Now + offset, slot * groupCount) - groups[i] * slot;
-            return c >= green && c < green + yellow ? green + yellow - c : 0f;
+            Vector3 dIn = TrafficLanes.Dir(a, at), dOut = TrafficLanes.Dir(at, b);
+            return Vector3.Dot(dOut, TrafficLanes.Left(dIn)) > 0.5f;
         }
 
         void Update()
@@ -119,12 +144,10 @@ namespace TiffinRush.Traffic
 
         void UpdateLamps()
         {
-            // Phase index changes only a few times a cycle; repaint then.
-            float slot = green + yellow + allRed;
-            float c = Mathf.Repeat(Now + offset, slot * groupCount);
-            int active = Mathf.FloorToInt(c / slot);
-            float inSlot = c - active * slot;
-            int phase = active * 3 + (inSlot < green ? 0 : inSlot < green + yellow ? 1 : 2);
+            // The phase changes only a few times a cycle; repaint then.
+            PhaseAt(Now, out int active, out float inSlot);
+            float g = GreenOf(active);
+            int phase = active * 3 + (inSlot < g ? 0 : inSlot < g + yellow ? 1 : 2);
             if (phase == shownPhase) return;
             shownPhase = phase;
             for (int i = 0; i < approaches.Length; i++)
@@ -143,20 +166,31 @@ namespace TiffinRush.Traffic
 
         // ------------------------------------------------------------------ red-light fines
 
+        Vector3 DirTo(int i)
+        {
+            if (dirs == null || dirs.Length != approaches.Length)
+            {
+                var roads = RoadNetwork.Instance;
+                if (!roads) return Vector3.forward;
+                dirs = new Vector3[approaches.Length];
+                for (int k = 0; k < dirs.Length; k++) dirs[k] = TrafficLanes.Dir(Center, roads.nodes[approaches[k]]);
+            }
+            return dirs[i];
+        }
+
         /// <summary>
-        /// Which approach a point is on (beyond its stop line, within its road), or -1.
+        /// Which road a point is on (beyond its stop line, within its width), or -1.
         /// 'along' is the distance from the junction centre along that road.
         /// </summary>
         public int ApproachAt(Vector3 p, out float along)
         {
             along = 0f;
-            var roads = RoadNetwork.Instance;
-            if (!roads) return -1;
+            if (!RoadNetwork.Instance) return -1;
             Vector3 rel = p - Center;
             rel.y = 0f;
             for (int i = 0; i < approaches.Length; i++)
             {
-                Vector3 u = TrafficLanes.Dir(Center, roads.nodes[approaches[i]]);
+                Vector3 u = DirTo(i);
                 float a = Vector3.Dot(rel, u);
                 float side = Mathf.Abs(Vector3.Dot(rel, TrafficLanes.Left(u)));
                 if (a > stopDistance - 0.5f && a < stopDistance + 30f && side < halfWidths[i] + 0.5f)
@@ -168,31 +202,61 @@ namespace TiffinRush.Traffic
             return -1;
         }
 
+        /// <summary>From road index 'from' into road index 'to': a left turn?</summary>
+        public bool IsLeftTurnBetween(int from, int to)
+        {
+            // Coming in along -DirTo(from), leaving along DirTo(to).
+            return Vector3.Dot(DirTo(to), TrafficLanes.Left(-DirTo(from))) > 0.5f;
+        }
+
+        /// <summary>Would riding from road 'from' to road 'to' right now cost a fine?</summary>
+        public bool WouldFine(int from, int to) =>
+            LightFor(groups[from], Now) == SignalLight.Red && to != from && !IsLeftTurnBetween(from, to);
+
         void WatchRider()
         {
             fineCooldown -= Time.deltaTime;
             if (!scooter) scooter = FindFirstObjectByType<ScooterController>();
             if (!scooter) return;
             Vector3 p = scooter.transform.position;
-            if ((p - Center).sqrMagnitude > (stopDistance + 35f) * (stopDistance + 35f)) { riderApproach = -1; return; }
+            if ((p - Center).sqrMagnitude > (stopDistance + 35f) * (stopDistance + 35f))
+            {
+                riderApproach = -1;
+                jumpedFrom = -1;
+                return;
+            }
 
             int now = ApproachAt(p, out _);
-            if (now >= 0) { riderApproach = now; return; }
+            if (now >= 0)
+            {
+                // Out of the junction onto a road: if they jumped a red, was it a (free) left turn?
+                if (jumpedFrom >= 0 && now != jumpedFrom)
+                {
+                    if (!IsLeftTurnBetween(jumpedFrom, now) && fineCooldown <= 0f)
+                    {
+                        fineCooldown = 5f;
+                        IssueFine();
+                    }
+                }
+                jumpedFrom = -1; // judged, or backed out the way they came
+                riderApproach = now;
+                return;
+            }
+            if (jumpedFrom >= 0 && (jumpedTimer -= Time.deltaTime) <= 0f) jumpedFrom = -1;
             if (riderApproach < 0) return;
 
-            // Left the approach: into the junction (crossed the stop line) or off to the side?
-            var roads = RoadNetwork.Instance;
+            // Left the road: into the junction (crossed the stop line) or off to the side?
             int i = riderApproach;
             riderApproach = -1;
-            Vector3 u = TrafficLanes.Dir(Center, roads.nodes[approaches[i]]);
+            Vector3 u = DirTo(i);
             Vector3 rel = p - Center;
             rel.y = 0f;
             bool crossed = Vector3.Dot(rel, u) < stopDistance - 0.5f &&
                            Mathf.Abs(Vector3.Dot(rel, TrafficLanes.Left(u))) < halfWidths[i] + 1f;
-            if (!crossed || fineCooldown > 0f || scooter.SpeedKmh < 3f) return;
+            if (!crossed || scooter.SpeedKmh < 3f) return;
             if (LightFor(groups[i], Now) != SignalLight.Red) return;
-            fineCooldown = 5f;
-            IssueFine();
+            jumpedFrom = i;
+            jumpedTimer = 10f;
         }
 
         void IssueFine()
@@ -216,10 +280,10 @@ namespace TiffinRush.Traffic
         /// <summary>Red lights the rider has run this session (tests).</summary>
         public static int RedLightsRun { get; set; }
 
-        /// <summary>Tests: run the fine check as if the rider just crossed approach i's stop line.</summary>
-        public void DebugCrossFrom(int approachIndex)
+        /// <summary>Tests: ride from road 'from' to road 'to' right now; fined if that breaks the light.</summary>
+        public void DebugRide(int from, int to)
         {
-            if (LightFor(groups[approachIndex], Now) == SignalLight.Red) IssueFine();
+            if (WouldFine(from, to)) IssueFine();
         }
 
         // ------------------------------------------------------------------ geometry shared with the builder

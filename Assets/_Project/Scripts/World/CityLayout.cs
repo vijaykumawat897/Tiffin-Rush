@@ -13,6 +13,12 @@ namespace TiffinRush.World
         public string attribution;
         public CityNode[] nodes;
         public CityEdge[] edges;
+        [Tooltip("True when the road picker marked the divider gaps and signals by hand.")]
+        public bool markers;
+        /// <summary>Nodes with a gap in the divider (when markers is set).</summary>
+        public int[] dividerGaps;
+        /// <summary>Nodes with traffic lights (when markers is set).</summary>
+        public int[] signals;
     }
 
     [Serializable]
@@ -97,6 +103,10 @@ namespace TiffinRush.World
 
         /// <summary>Nodes with a U-turn gap in the divider.</summary>
         public readonly List<int> DividerGaps = new List<int>();
+        /// <summary>Junctions marked for traffic lights in the road picker (when HasMarkers).</summary>
+        public readonly List<int> MarkedSignals = new List<int>();
+        /// <summary>Divider gaps and signals were placed by hand: use them instead of the automatic rules.</summary>
+        public bool HasMarkers => File.markers;
         /// <summary>Turn rules from the dividers (null when the city has no divided roads).</summary>
         public readonly Routing.RoadRules Rules;
 
@@ -104,7 +114,14 @@ namespace TiffinRush.World
         {
             File = file;
             Size = file.size;
-            AddUTurnGaps(file, DividerGaps);
+            if (file.markers)
+            {
+                if (file.dividerGaps != null)
+                    foreach (int n in file.dividerGaps) if (n >= 0 && n < file.nodes.Length) DividerGaps.Add(n);
+                if (file.signals != null)
+                    foreach (int n in file.signals) if (n >= 0 && n < file.nodes.Length) MarkedSignals.Add(n);
+            }
+            else AddUTurnGaps(file, DividerGaps);
             Nodes = new Vector2[file.nodes.Length];
             for (int i = 0; i < Nodes.Length; i++) Nodes[i] = new Vector2(file.nodes[i].x, file.nodes[i].z);
             NodeRadius = new float[Nodes.Length];

@@ -114,6 +114,12 @@ namespace TiffinRush.Tests
             foreach (var s in TiffinRush.Traffic.TrafficSignal.All)
             {
                 Assert.GreaterOrEqual(s.GroupCount, 2, $"Signal {s.node} has at least two phases");
+                float widest = 0f;
+                foreach (float h in s.halfWidths) widest = Mathf.Max(widest, h * 2f);
+                Assert.GreaterOrEqual(widest, 9f, $"Signal {s.node}: colony-lane junctions get no lights");
+                var roads = TiffinRush.Routing.RoadNetwork.Instance;
+                if (widest >= TiffinRush.Routing.RoadNetwork.DividedWidth && roads.Rules != null)
+                    Assert.IsFalse(roads.Rules.DividerThrough(s.node), $"Signal {s.node} is on a divided road with no gap");
                 foreach (Transform arm in s.transform)
                 {
                     if (!arm.name.StartsWith("Approach")) continue;

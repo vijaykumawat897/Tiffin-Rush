@@ -23,40 +23,49 @@ namespace TiffinRush.EditorTools
         }
 
         /// <summary>
-        /// Map city: junctions of 3+ roads where at least one is a two-lane or divided road, the
-        /// busiest first, at least 'spacing' metres apart. Roads too short for a pole are skipped.
+        /// Map city, when the road picker did not mark the signals by hand. A junction of 3+ roads
+        /// gets lights when:
+        ///  - a 15 m divided road meets there and its divider is open (a gap you can cross), or
+        ///  - otherwise, an 11 m road crosses (or meets) another 11 m or 15 m road.
+        /// Colony-lane-only junctions never get lights.
         /// </summary>
-        static List<int> MapSignalNodes(RoadNetwork roads, float spacing, int max)
+        static List<int> MapSignalNodes(RoadNetwork roads)
         {
-            var degree = new int[roads.nodes.Count];
-            var widest = new float[roads.nodes.Count];
-            var total = new float[roads.nodes.Count];
-            var shortest = new float[roads.nodes.Count];
-            for (int i = 0; i < shortest.Length; i++) shortest[i] = float.MaxValue;
-            for (int e = 0; e < roads.edges.Count; e++)
-            {
-                var edge = roads.edges[e];
-                float w = roads.WidthOf(e), len = Vector3.Distance(roads.nodes[edge.x], roads.nodes[edge.y]);
-                foreach (int n in new[] { edge.x, edge.y })
-                {
-                    degree[n]++;
-                    widest[n] = Mathf.Max(widest[n], w);
-                    total[n] += w;
-                    shortest[n] = Mathf.Min(shortest[n], len);
-                }
-            }
-            var candidates = new List<int>();
-            for (int n = 0; n < degree.Length; n++)
-                if (degree[n] >= 3 && degree[n] <= 5 && widest[n] >= 9f &&
-                    shortest[n] >= TrafficSignal.StopDistanceAt(roads, n) + 10f)
-                    candidates.Add(n);
-            candidates.Sort((a, b) => total[b].CompareTo(total[a]));
+            var rules = roads.Rules;
+            var arms = new List<int>[roads.nodes.Count];
+            for (int i = 0; i < arms.Length; i++) arms[i] = new List<int>();
+            for (int e = 0; e < roads.edges.Count; e++) { arms[roads.edges[e].x].Add(e); arms[roads.edges[e].y].Add(e); }
 
             var chosen = new List<int>();
-            foreach (int n in candidates)
+            var points = new List<Vector3>();
+            for (int n = 0; n < arms.Length; n++)
             {
-                if (chosen.Count >= max) break;
-                if (chosen.Exists(c => Vector3.Distance(roads.nodes[c], roads.nodes[n]) < spacing)) continue;
+                if (arms[n].Count < 3) continue;
+                float widest = 0f, shortest = float.MaxValue;
+                points.Clear();
+                foreach (int e in arms[n])
+                {
+                    var edge = roads.edges[e];
+                    int other = edge.x == n ? edge.y : edge.x;
+                    widest = Mathf.Max(widest, roads.WidthOf(e));
+                    shortest = Mathf.Min(shortest, Vector3.Distance(roads.nodes[n], roads.nodes[other]));
+                    points.Add(roads.nodes[other]);
+                }
+                if (widest >= RoadNetwork.DividedWidth)
+                {
+                    if (rules != null && rules.DividerThrough(n)) continue; // no gap: side roads are left-in, left-out
+                }
+                else if (widest >= RoadRules.MainRoadWidth)
+                {
+                    // Two different 11 m+ roads: straight-across arms share a group, so count groups.
+                    var groups = TrafficSignal.GroupApproaches(roads.nodes[n], points);
+                    var wideGroups = new HashSet<int>();
+                    for (int i = 0; i < groups.Length; i++)
+                        if (roads.WidthOf(arms[n][i]) >= RoadRules.MainRoadWidth) wideGroups.Add(groups[i]);
+                    if (wideGroups.Count < 2) continue;
+                }
+                else continue;
+                if (shortest < TrafficSignal.StopDistanceAt(roads, n) + 3f) continue; // no room for a pole
                 chosen.Add(n);
             }
             return chosen;
@@ -101,9 +110,20 @@ namespace TiffinRush.EditorTools
                 signal.halfWidths = new float[neighbours.Count];
                 int groupCount = 1;
                 foreach (int g in signal.groups) groupCount = Mathf.Max(groupCount, g + 1);
-                signal.green = groupCount > 2 ? 8f : 10f;
+                // The widest road gets the long green (10 s); narrower cross roads get 5 s.
+                // Equal roads both get 10 s.
+                var groupWidth = new float[groupCount];
+                float widest = 0f;
+                for (int i = 0; i < neighbours.Count; i++)
+                {
+                    float w = TrafficSignal.RoadWidth(roads, node, neighbours[i], fallbackWidth);
+                    groupWidth[signal.groups[i]] = Mathf.Max(groupWidth[signal.groups[i]], w);
+                    widest = Mathf.Max(widest, w);
+                }
+                signal.groupGreen = new float[groupCount];
+                for (int g = 0; g < groupCount; g++) signal.groupGreen[g] = groupWidth[g] >= widest - 0.5f ? 10f : 5f;
                 // Spread the cycles so neighbouring junctions are not in step (fixed per junction).
-                signal.offset = (index * 7.3f) % (groupCount * (signal.green + signal.yellow + signal.allRed));
+                signal.offset = (index * 7.3f) % signal.CycleLength;
                 signal.redOn = red;
                 signal.yellowOn = yellow;
                 signal.greenOn = green;
@@ -145,6 +165,25 @@ namespace TiffinRush.EditorTools
                 signal.lamps = lamps;
                 index++;
             }
+        }
+
+        /// <summary>
+        /// Where the divider gaps and signals ended up, for the road picker to start from
+        /// (Logs/, which git ignores: it is the real street layout).
+        /// </summary>
+        static void WriteMarkers(World.CityLayout layout, List<int> signalNodes)
+        {
+            var sb = new System.Text.StringBuilder();
+            string Pt(int n) => "[" + layout.Nodes[n].x.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + "," +
+                                layout.Nodes[n].y.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + "]";
+            sb.Append("{\"gaps\":[");
+            for (int i = 0; i < layout.DividerGaps.Count; i++) sb.Append(i > 0 ? "," : "").Append(Pt(layout.DividerGaps[i]));
+            sb.Append("],\"signals\":[");
+            for (int i = 0; i < signalNodes.Count; i++) sb.Append(i > 0 ? "," : "").Append(Pt(signalNodes[i]));
+            sb.Append("]}");
+            string dir = System.IO.Path.Combine(Application.dataPath, "..", "Logs");
+            System.IO.Directory.CreateDirectory(dir);
+            System.IO.File.WriteAllText(System.IO.Path.Combine(dir, layout.File.name.ToLowerInvariant() + "_markers.json"), sb.ToString());
         }
     }
 }

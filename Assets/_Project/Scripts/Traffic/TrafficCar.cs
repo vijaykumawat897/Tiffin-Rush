@@ -269,6 +269,10 @@ namespace TiffinRush.Traffic
                 if (signal)
                 {
                     var light = signal.LightFrom(from);
+                    // Left turns are free on red (traffic keeps left, so they cross nobody).
+                    if (light != SignalLight.Green && next >= 0 &&
+                        TrafficSignal.IsLeftTurn(manager.Node(from), manager.Node(to), manager.Node(next)))
+                        light = SignalLight.Green;
                     float stopping = speed * speed / (2f * braking) + 0.5f;
                     if (light == SignalLight.Red) lightSaysStop = !claimed || toStop > stopping;
                     else if (light == SignalLight.Yellow) lightSaysStop = toStop > stopping;

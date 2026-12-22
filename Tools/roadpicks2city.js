@@ -2,7 +2,10 @@
 //
 //   node Tools/roadpicks2city.js <city.json> <picks.json> <out.json>
 //
-// picks.json: { edges: [type per city edge, 0 = dropped], drawn: [{ pts: [[x, z]...], width }] }
+// picks.json: { edges: [type per city edge, 0 = dropped], drawn: [{ pts: [[x, z]...], width }],
+//              gaps: [[x, z]...], signals: [[x, z]...] }
+// gaps and signals (optional) are hand-placed divider gaps and traffic lights; when present the
+// game uses them instead of placing its own.
 // Types are road widths: 7 (colony lane), 11 (road with a centre line), 15 (divided road).
 // The result is a clean road graph: drawn roads joined where they cross or touch other roads,
 // ends that stop just short of a road snapped onto it, junctions closer than a few metres
@@ -203,6 +206,34 @@ for (let changed = true; changed;) {
 
 insetFromWall(); // merges above may have nudged a node back towards the wall
 
+// ---- 8b. Hand-placed markers: traffic signals snap to the nearest junction, divider gaps to the
+// nearest node on a divided road (or split the road there).
+let marked = null;
+if (picks.gaps || picks.signals) {
+  marked = { gaps: [], signals: [], dropped: [] };
+  const live = () => [...new Set(edges.flatMap(e => [e.a, e.b]))];
+  const nearestNode = (p, r, ok) => { let best = -1, bd = r; for (const n of live()) { const d = dist(P(n), p); if (d < bd && (!ok || ok(n))) { bd = d; best = n; } } return best; };
+  const onDivided = n => edges.some(e => (e.a === n || e.b === n) && e.w >= 13);
+  for (const p of picks.signals || []) {
+    const deg = degrees(), n = nearestNode(p, 15, m => deg[m] >= 3);
+    if (n < 0) marked.dropped.push('signal at ' + p.map(Math.round) + ' (no junction within 15 m)');
+    else if (!marked.signals.includes(n)) marked.signals.push(n);
+  }
+  for (const p of picks.gaps || []) {
+    let n = nearestNode(p, 6, onDivided);
+    if (n < 0) {
+      let best = null;
+      edges.forEach(e => { if (e.w < 13) return; const r = project(p, P(e.a), P(e.b)); if (r.d < e.w / 2 + 4 && (!best || r.d < best.d)) best = { ...r, e }; });
+      if (!best) { marked.dropped.push('gap at ' + p.map(Math.round) + ' (not on a divided road)'); continue; }
+      const e = best.e;
+      if (dist(best.q, P(e.a)) < MIN_EDGE) n = e.a;
+      else if (dist(best.q, P(e.b)) < MIN_EDGE) n = e.b;
+      else { nodes.push(best.q); n = nodes.length - 1; edges.splice(edges.indexOf(e), 1, { a: e.a, b: n, w: e.w }, { a: n, b: e.b, w: e.w }); }
+    }
+    if (!marked.gaps.includes(n)) marked.gaps.push(n);
+  }
+}
+
 // ---- 9. Check the result: every crossing is a junction, no road ends inside another's asphalt
 // without joining it, no two roads overlap side by side, and nothing reaches past the wall.
 const problems = [];
@@ -255,6 +286,11 @@ const out = {
   nodes: used.map(n => ({ x: +P(n)[0].toFixed(2), z: +P(n)[1].toFixed(2) })),
   edges: edges.map(e => ({ a: index.get(e.a), b: index.get(e.b), kind: KIND[e.w] || 'lane', width: e.w })),
 };
+if (marked) {
+  out.markers = true;
+  out.dividerGaps = marked.gaps.map(n => index.get(n));
+  out.signals = marked.signals.map(n => index.get(n));
+}
 fs.writeFileSync(outPath, JSON.stringify(out));
 
 const deg = degrees();
@@ -263,4 +299,6 @@ console.log(`${out.nodes.length} nodes, ${out.edges.length} edges, ${km()} km (7
 console.log(`${used.filter(n => deg[n] >= 3).length} junctions, ${used.filter(n => deg[n] === 1).length} dead ends`);
 console.log(`moved in from the wall ${inset}, joined onto roads ${joinedOnRoad}, retraced drawn roads dropped ${dropDrawn}, city roads under drawn ones ${overdrawn}, loose ends joined ${snapped}, ` +
   `crossings ${crossings}, short edges merged ${collapsed}, bends straightened ${straightened}, cut off ${cutOff}, stubs ${stubs}`);
+if (marked) console.log(`markers: ${marked.gaps.length} divider gaps, ${marked.signals.length} signals` +
+  (marked.dropped.length ? '\n  not placed: ' + marked.dropped.join('\n  not placed: ') : ''));
 console.log(problems.length ? "PROBLEMS (" + problems.length + "):\n  " + [...new Set(problems)].join("\n  ") : "checks: no problems");

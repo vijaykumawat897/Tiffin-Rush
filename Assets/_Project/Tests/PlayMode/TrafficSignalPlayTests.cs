@@ -52,32 +52,30 @@ namespace TiffinRush.Tests
         }
 
         [UnityTest]
-        public IEnumerator JumpingARed_CostsAFine_GreenDoesNot()
+        public IEnumerator JumpingARed_CostsAFine_LeftTurnAndGreenDoNot()
         {
             yield return Load();
             var profile = RiderProfile.Instance;
-            profile.DebugGrant(200, 0);
             var signal = TrafficSignal.All[0];
-            // Find a moment where approach 0 is red, and one where it is green.
-            int red = -1, green = -1;
-            for (int i = 0; i < signal.approaches.Length; i++)
-            {
-                var light = signal.LightFrom(signal.approaches[i]);
-                if (light == SignalLight.Red && red < 0) red = i;
-                if (light == SignalLight.Green && green < 0) green = i;
-            }
+            // Wait for a moment when road 0 is red.
+            for (float t = 0f; t < 40f && signal.LightFrom(signal.approaches[0]) != SignalLight.Red; t += 0.2f)
+                yield return new WaitForSeconds(0.2f);
+            Assert.AreEqual(SignalLight.Red, signal.LightFrom(signal.approaches[0]));
+
+            int left = -1, other = -1;
+            for (int j = 1; j < signal.approaches.Length; j++)
+                if (signal.IsLeftTurnBetween(0, j)) left = j; else other = j;
+            Assert.GreaterOrEqual(left, 0, "A 4-way junction has a left turn");
+            Assert.GreaterOrEqual(other, 0);
+
             int money = profile.Money, before = TrafficSignal.RedLightsRun;
             int spent = ShiftManager.Instance.Stats.fuelSpent;
-            if (green >= 0)
-            {
-                signal.DebugCrossFrom(green);
-                Assert.AreEqual(money, profile.Money, "No fine on green");
-            }
-            Assume.That(red >= 0, "Some approach is red at any moment");
-            signal.DebugCrossFrom(red);
-            Assert.AreEqual(money - 50, profile.Money, "Rs 50 fine");
+            signal.DebugRide(0, left);
+            Assert.AreEqual(money, profile.Money, "Left turn is free on red");
+            signal.DebugRide(0, other);
+            Assert.AreEqual(money - 20, profile.Money, "Rs 20 fine");
             Assert.AreEqual(before + 1, TrafficSignal.RedLightsRun);
-            Assert.AreEqual(spent + 50, ShiftManager.Instance.Stats.fuelSpent, "Counts as a shift cost");
+            Assert.AreEqual(spent + 20, ShiftManager.Instance.Stats.fuelSpent, "Counts as a shift cost");
         }
     }
 }
