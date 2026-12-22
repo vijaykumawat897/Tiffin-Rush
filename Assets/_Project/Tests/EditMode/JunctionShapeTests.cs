@@ -108,6 +108,78 @@ namespace TiffinRush.Tests
         }
 
         [Test]
+        public void ShortSideRoad_ThatOnlyBends_StillGetsRoundedCorners()
+        {
+            // A 15 m road with an 11 m side road only 12 m long before it bends (like a lane
+            // that kinks right after leaving a main road).
+            List<JunctionShape.Arm> Arms(bool bend) => new List<JunctionShape.Arm>
+            {
+                Arm(1, 0, 7.5f), Arm(-1, 0, 7.5f),
+                new JunctionShape.Arm { dir = new Vector2(0, 1), half = 5.5f, length = 12f, farIsBend = bend }
+            };
+            int CurvePoints(bool bend)
+            {
+                var roadRing = new List<Vector2>();
+                var footRing = new List<Vector2>();
+                JunctionShape.Build(Vector2.zero, Arms(bend), 1.5f, 4f, roadRing, footRing, new float[3], new float[3]);
+                var o = new Vector2(9.5f, 11.5f); // 4 m kerb curve centre of the east corner
+                return footRing.FindAll(p => p.y > 7.6f && Mathf.Abs(Vector2.Distance(p, o) - 2.5f) < 0.05f).Count;
+            }
+            Assert.GreaterOrEqual(CurvePoints(true), 3, "The footpath corner is rounded");
+            Assert.Less(CurvePoints(false), 3, "(a short road to another junction has to share its length)");
+        }
+
+        [Test]
+        public void StraightRun_FollowsGentleBends_StopsAtTurnsAndJunctions()
+        {
+            // 0 = junction; 0-1-2 straight (a 1 degree kink at 1), sharp turn at 2; 4 is another junction.
+            var pts = new[] { new Vector2(0, 0), new Vector2(0, 12), new Vector2(0.2f, 24), new Vector2(15, 24), new Vector2(0, -20), new Vector2(5, -20), new Vector2(-5, -20), new Vector2(0, -30) };
+            var nb = new List<int>[]
+            {
+                new List<int> { 1, 4 }, new List<int> { 0, 2 }, new List<int> { 1, 3 }, new List<int> { 2 },
+                new List<int> { 0, 5, 6, 7 }, new List<int> { 4 }, new List<int> { 4 }, new List<int> { 4 }
+            };
+            float run = JunctionShape.StraightRun(0, 1, k => nb[k], k => pts[k], out bool toJunction);
+            Assert.AreEqual(12f + Vector2.Distance(pts[1], pts[2]), run, 0.01f, "On through the gentle bend, not round the turn");
+            Assert.IsFalse(toJunction);
+            run = JunctionShape.StraightRun(0, 4, k => nb[k], k => pts[k], out toJunction);
+            Assert.AreEqual(20f, run, 0.01f);
+            Assert.IsTrue(toJunction, "Shares the road with the next junction");
+
+            pts[2] = new Vector2(1.5f, 24); // a 7 degree kink is a bend, not a straight run
+            Assert.AreEqual(12f, JunctionShape.StraightRun(0, 1, k => nb[k], k => pts[k], out _), 0.01f);
+        }
+
+        [Test]
+        public void ShortKinkedRoadOffAJunction_IsStraightened()
+        {
+            // Junction 0 (a crossroads); its north road kinks 7 degrees 12 m out at node 1, then on to 2.
+            var file = new CityFile
+            {
+                nodes = new[]
+                {
+                    new CityNode { x = 0, z = 0 }, new CityNode { x = 0, z = 12 }, new CityNode { x = 3, z = 36 },
+                    new CityNode { x = 40, z = 0 }, new CityNode { x = -40, z = 0 }, new CityNode { x = 0, z = -40 },
+                    new CityNode { x = 30, z = 36 }, new CityNode { x = 40, z = 45 }, new CityNode { x = 50, z = 40 }
+                },
+                edges = new[]
+                {
+                    new CityEdge { a = 0, b = 1, width = 7 }, new CityEdge { a = 1, b = 2, width = 7 },
+                    new CityEdge { a = 0, b = 3, width = 7 }, new CityEdge { a = 0, b = 4, width = 7 }, new CityEdge { a = 0, b = 5, width = 7 },
+                    // 3-7-8: a bend off a plain road end, not next to a junction: left as it is
+                    new CityEdge { a = 3, b = 7, width = 7 }, new CityEdge { a = 7, b = 8, width = 7 }, new CityEdge { a = 2, b = 6, width = 7 }
+                }
+            };
+            var before7 = new Vector2(file.nodes[7].x, file.nodes[7].z);
+            CityLayout.StraightenNearJunctions(file);
+            var n1 = new Vector2(file.nodes[1].x, file.nodes[1].z);
+            Vector2 dir = new Vector2(3, 36).normalized;
+            Assert.Less(Mathf.Abs(n1.x * dir.y - n1.y * dir.x), 0.01f, "The kink now lies on the line from the junction");
+            Assert.Less(Vector2.Distance(n1, new Vector2(0, 12)), 1.5f, "Moved only a little");
+            Assert.AreEqual(before7, new Vector2(file.nodes[7].x, file.nodes[7].z), "Bends away from junctions are left alone");
+        }
+
+        [Test]
         public void DeadEnd_EndsSquare()
         {
             var ring = new List<Vector2>();

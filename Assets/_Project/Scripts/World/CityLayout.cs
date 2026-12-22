@@ -147,6 +147,7 @@ namespace TiffinRush.World
         public CityLayout(CityFile file)
         {
             File = file;
+            StraightenNearJunctions(file);
             Size = file.size;
             if (file.markers)
             {
@@ -267,6 +268,51 @@ namespace TiffinRush.World
                 labels.Add(new NameLabel { name = name, at = c });
             }
             return labels;
+        }
+
+        /// <summary>Roads this short off a junction get their gentle kink straightened (see StraightenNearJunctions).</summary>
+        public const float StraightenWithin = 25f;
+        /// <summary>Kinks up to this many degrees are straightened; sharper ones are real turns.</summary>
+        public const float StraightenMaxBend = 25f;
+
+        /// <summary>
+        /// A short road off a junction that kinks gently soon after (a traced street wobbling)
+        /// leaves the junction's kerb corner no room to curve, so it comes out sharp. Such a kink
+        /// is pulled onto the straight line from the junction to the road's next point, so the
+        /// corner can use the whole straight run (JunctionShape.StraightRun). Moves the file's
+        /// nodes in place, a few metres at most.
+        /// </summary>
+        public static int StraightenNearJunctions(CityFile file)
+        {
+            if (file.nodes == null || file.edges == null) return 0;
+            var around = new List<int>[file.nodes.Length];
+            for (int i = 0; i < around.Length; i++) around[i] = new List<int>();
+            foreach (var e in file.edges) { around[e.a].Add(e.b); around[e.b].Add(e.a); }
+            Vector2 P(int n) => new Vector2(file.nodes[n].x, file.nodes[n].z);
+            int moved = 0;
+            for (int j = 0; j < around.Length; j++)
+            {
+                if (around[j].Count < 3) continue;
+                foreach (int b in around[j])
+                {
+                    if (around[b].Count != 2) continue;
+                    Vector2 J = P(j), B = P(b);
+                    if (Vector2.Distance(J, B) >= StraightenWithin) continue;
+                    int c = around[b][0] == j ? around[b][1] : around[b][0];
+                    if (c == j) continue;
+                    Vector2 C = P(c);
+                    Vector2 d1 = (B - J).normalized, d2 = (C - B).normalized;
+                    float bend = Vector2.Angle(d1, d2);
+                    if (bend < 0.5f || bend > StraightenMaxBend) continue;
+                    Vector2 line = C - J;
+                    float t = Mathf.Clamp01(Vector2.Dot(B - J, line) / Mathf.Max(line.sqrMagnitude, 1e-4f));
+                    Vector2 onLine = J + line * t;
+                    file.nodes[b].x = onLine.x;
+                    file.nodes[b].z = onLine.y;
+                    moved++;
+                }
+            }
+            return moved;
         }
 
         static Routing.RoadRules MakeRules(CityFile file, IEnumerable<int> gaps)
