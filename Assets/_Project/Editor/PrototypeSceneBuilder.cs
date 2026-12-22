@@ -164,8 +164,9 @@ namespace TiffinRush.EditorTools
             RenderSettings.ambientGroundColor = new Color(0.30f, 0.28f, 0.25f);
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Linear;
-            RenderSettings.fogStartDistance = 150f;
-            RenderSettings.fogEndDistance = 600f;
+            // Street haze: clear close by, softening the far streets (people only live within ~100 m).
+            RenderSettings.fogStartDistance = 30f;
+            RenderSettings.fogEndDistance = 300f;
             RenderSettings.fogColor = new Color(0.76f, 0.80f, 0.86f);
 
             var profile = AssetDatabase.LoadAssetAtPath<VolumeProfile>("Assets/Settings/SampleSceneProfile.asset");

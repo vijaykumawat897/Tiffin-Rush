@@ -72,6 +72,8 @@ namespace TiffinRush.Traffic
             this.armR = armR;
         }
 
+        public void SetWalkSpeed(float speed) => WalkSpeed = speed;
+
         public void Init(PedestrianManager owner, int edge, int side, bool forward, float along, float speed)
         {
             manager = owner;
@@ -85,6 +87,9 @@ namespace TiffinRush.Traffic
             if (rb) { rb.position = pos; rb.rotation = transform.rotation; }
             if (body) body.enabled = true;
             if (figure) figure.localRotation = Quaternion.identity;
+            hurryUntil = 0f;
+            blocked = false;
+            blockedFor = 0f;
         }
 
         // ------------------------------------------------------------------ Route building (manager)

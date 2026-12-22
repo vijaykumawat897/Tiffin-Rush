@@ -29,7 +29,7 @@ namespace TiffinRush.EditorTools
             // People on the footpaths. Grid town: the 2 m footpath ring round each block.
             var people = systems.AddComponent<PedestrianManager>();
             people.baseMaterial = Mat("Pedestrian", Color.white);
-            people.count = 30;
+            people.count = 25;
             people.defaultRoadWidth = RoadWidth;
             people.footpathWidth = 2f;
             people.kerbRadius = 0f;

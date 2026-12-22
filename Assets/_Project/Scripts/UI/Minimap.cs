@@ -92,6 +92,7 @@ namespace TiffinRush.UI
             mapCamera.orthographicSize = range;
             mapCamera.nearClipPlane = 1f;
             mapCamera.farClipPlane = cameraHeight + 50f;
+            MapCameraFog.KeepClear(mapCamera);
             mapCamera.clearFlags = CameraClearFlags.SolidColor;
             mapCamera.backgroundColor = new Color(0.35f, 0.55f, 0.28f);
             mapCamera.targetTexture = mapTexture;

@@ -101,8 +101,6 @@ namespace TiffinRush.EditorTools
 
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             SetupLighting();
-            RenderSettings.fogStartDistance = 180f;
-            RenderSettings.fogEndDistance = 700f;
 
             var town = new GameObject("Town").transform;
             Box("Ground", town, new Vector3(size / 2f, -0.5f, size / 2f), new Vector3(size + 40f, 1f, size + 40f), Mat("Plot Ground", new Color(0.74f, 0.66f, 0.52f)));
@@ -207,7 +205,7 @@ namespace TiffinRush.EditorTools
             var people = Object.FindFirstObjectByType<PedestrianManager>();
             if (people)
             {
-                people.count = 80;
+                people.count = 45; // round the rider, not the whole city
                 people.footpathWidth = CityLayout.FootpathWidth;
                 people.kerbRadius = CityGenerator.KerbRadius;
                 people.footpathColliderName = ""; // every road has footpaths both sides

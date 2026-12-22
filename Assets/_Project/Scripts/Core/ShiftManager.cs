@@ -70,7 +70,7 @@ namespace TiffinRush.Core
         ShiftStats stats;
         bool warnedShiftOver, toldGoHome;
         Light sun;
-        Color baseAmbientSky, baseAmbientEquator, baseAmbientGround;
+        Color baseAmbientSky, baseAmbientEquator, baseAmbientGround, baseFog;
         float baseSunIntensity;
 
         void Awake()
@@ -90,6 +90,7 @@ namespace TiffinRush.Core
             baseAmbientSky = RenderSettings.ambientSkyColor;
             baseAmbientEquator = RenderSettings.ambientEquatorColor;
             baseAmbientGround = RenderSettings.ambientGroundColor;
+            baseFog = RenderSettings.fogColor;
             BeginShift();
         }
 
@@ -218,6 +219,9 @@ namespace TiffinRush.Core
             RenderSettings.ambientSkyColor = baseAmbientSky * ambient;
             RenderSettings.ambientEquatorColor = baseAmbientEquator * ambient;
             RenderSettings.ambientGroundColor = baseAmbientGround * ambient;
+            // The haze warms and darkens with the evening light.
+            Color dusk = Color.Lerp(baseFog, new Color(0.80f, 0.58f, 0.46f), evening * 0.7f);
+            RenderSettings.fogColor = dusk * Mathf.Lerp(1f, 0.6f, evening);
         }
 
         static bool InRange(float h, Vector2 range) => h >= range.x && h < range.y;

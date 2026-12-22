@@ -12,7 +12,8 @@ namespace TiffinRush.Traffic
     /// at junctions, cross at junctions (waiting for a gap in traffic) and now and then jaywalk
     /// mid-block. They live on the Vehicles layer, so traffic stops for them like for anything
     /// else in its lane. The horn hurries them along; hitting one knocks them down and costs a
-    /// fine and a 1-star complaint.
+    /// fine. Only the streets round the rider have people: anyone left far behind reappears
+    /// ahead, out of view, so the crowd keeps its density wherever the rider goes.
     ///
     /// Footpaths: each road has one each side, its centre line <see cref="Offset"/> from the road
     /// centre line, ending <see cref="setback"/> metres short of each junction where the corner
@@ -27,7 +28,13 @@ namespace TiffinRush.Traffic
         /// <summary>People the rider has knocked down this session (tests).</summary>
         public static int PedestriansHit { get; set; }
 
+        [Tooltip("People on the streets round the rider.")]
         public int count = 30;
+        [Tooltip("People stay within this distance of the rider...")]
+        public float activeRadius = 100f;
+        [Tooltip("...anyone further than this reappears ahead, between respawnMin and activeRadius away, out of view.")]
+        public float despawnRadius = 115f;
+        public float respawnMin = 60f;
         [Tooltip("Road width used when the road network records none (grid town).")]
         public float defaultRoadWidth = 10f;
         public float footpathWidth = 1.5f;
@@ -79,6 +86,11 @@ namespace TiffinRush.Traffic
                 // Shortly after the crash, so the crash and scooter warnings do not hide it.
                 if (DeliveryManager.Instance) DeliveryManager.Instance.ShowMessage(pendingMessage, 4f);
                 pendingMessage = null;
+            }
+            if (Time.time >= nextRecycle)
+            {
+                nextRecycle = Time.time + 0.5f;
+                Recycle();
             }
             if (scooter && scooter.InputEnabled && Time.timeScale > 0f && GameInput.HornPressed)
                 Honk(scooter.transform.position, scooter.transform.forward);
@@ -362,7 +374,7 @@ namespace TiffinRush.Traffic
             }
         }
 
-        /// <summary>The rider knocked someone down: fine, complaint, message.</summary>
+        /// <summary>The rider knocked someone down: fine and a message.</summary>
         public void OnHit(Pedestrian p)
         {
             PedestriansHit++;
@@ -376,51 +388,107 @@ namespace TiffinRush.Traffic
                     if (ShiftManager.Instance) ShiftManager.Instance.RecordFuelExpense(fine);
                 }
                 else fine = 0;
-                profile.RecordComplaint();
                 profile.Save();
             }
-            pendingMessage = "You hit a pedestrian!" + (fine > 0 ? $" Fine Rs {fine}" : "") + " and a complaint (1 star).";
+            pendingMessage = "You hit a pedestrian!" + (fine > 0 ? $" Fine Rs {fine}." : "");
             pendingAt = Time.time + 0.3f; // after the crash and scooter-condition messages
         }
 
-        // ------------------------------------------------------------------ Spawning
+        // ------------------------------------------------------------------ People round the rider
+
+        readonly List<(int e, int s)> spots = new List<(int e, int s)>();
+        readonly List<(int e, int s)> nearby = new List<(int e, int s)>();
+        PedestrianLooks looks;
+        float nextRecycle;
+
+        /// <summary>Where the crowd gathers: the scooter, or the main camera on the menus.</summary>
+        Vector3 Centre
+        {
+            get
+            {
+                if (scooter) return scooter.transform.position;
+                var cam = Camera.main;
+                return cam ? cam.transform.position : Vector3.zero;
+            }
+        }
 
         void Spawn(int n)
         {
-            var spots = new List<(int e, int s, float len)>();
-            float total = 0f;
+            spots.Clear();
             for (int e = 0; e < roads.edges.Count; e++)
             for (int s = -1; s <= 1; s += 2)
-            {
-                if (!Valid(e, s)) continue;
-                float len = EndD(e) - StartD(e);
-                if (len < 3f) continue;
-                spots.Add((e, s, len));
-                total += len;
-            }
+                if (Valid(e, s) && EndD(e) - StartD(e) >= 3f) spots.Add((e, s));
             if (spots.Count == 0) return;
 
-            var looks = new PedestrianLooks(baseMaterial);
+            looks = new PedestrianLooks(baseMaterial);
+            Vector3 centre = Centre;
             for (int i = 0; i < n; i++)
             {
-                for (int tries = 0; tries < 30; tries++)
-                {
-                    float pick = Random.value * total;
-                    var spot = spots[spots.Count - 1];
-                    foreach (var c in spots)
-                    {
-                        if (pick < c.len) { spot = c; break; }
-                        pick -= c.len;
-                    }
-                    float d = StartD(spot.e) + Random.value * spot.len;
-                    Vector3 at = SidePoint(spot.e, spot.s, d);
-                    if (scooter && Vector3.Distance(at, scooter.transform.position) < 10f) continue;
-                    var person = looks.Build(transform, i);
-                    person.Init(this, spot.e, spot.s, Random.value < 0.5f, d, Random.Range(1.05f, 1.5f));
-                    people.Add(person);
-                    break;
-                }
+                var person = looks.Build(transform, i);
+                person.SetWalkSpeed(Random.Range(1.05f, 1.5f));
+                people.Add(person);
+                if (!Relocate(person, centre, 10f, activeRadius, false)) Relocate(person, centre, 0f, float.MaxValue, false);
             }
+        }
+
+        void Recycle()
+        {
+            if (spots.Count == 0) return;
+            Vector3 centre = Centre;
+            int far = 0;
+            foreach (var p in people)
+                if (p && Flat(p.transform.position - centre) > despawnRadius) far++;
+            if (far == 0) return;
+            // The rider jumped (a tow, a new shift): fill the streets round them straight away.
+            bool everywhere = far > people.Count / 2;
+            foreach (var p in people)
+            {
+                if (!p || p.IsDown || Flat(p.transform.position - centre) <= despawnRadius) continue;
+                if (everywhere) Relocate(p, centre, 10f, activeRadius, false);
+                else if (!Relocate(p, centre, respawnMin, activeRadius, true)) Relocate(p, centre, respawnMin + 25f, activeRadius, false);
+            }
+        }
+
+        static float Flat(Vector3 v)
+        {
+            v.y = 0f;
+            return v.magnitude;
+        }
+
+        /// <summary>Puts someone on a footpath between min and max metres from centre (out of the camera's view if asked).</summary>
+        bool Relocate(Pedestrian p, Vector3 centre, float min, float max, bool unseen)
+        {
+            nearby.Clear();
+            foreach (var spot in spots)
+                if (DistanceToSide(spot.e, spot.s, centre) <= max) nearby.Add(spot);
+            if (nearby.Count == 0) return false;
+            var cam = Camera.main;
+            for (int tries = 0; tries < 40; tries++)
+            {
+                var spot = nearby[Random.Range(0, nearby.Count)];
+                float d = Random.Range(StartD(spot.e), EndD(spot.e));
+                Vector3 at = SidePoint(spot.e, spot.s, d);
+                float dist = Flat(at - centre);
+                if (dist < min || dist > max) continue;
+                if (unseen && cam)
+                {
+                    Vector3 v = cam.WorldToViewportPoint(at + Vector3.up);
+                    if (v.z > 0f && v.x > -0.1f && v.x < 1.1f && v.y > -0.1f && v.y < 1.1f) continue;
+                }
+                p.Init(this, spot.e, spot.s, Random.value < 0.5f, d, p.WalkSpeed);
+                return true;
+            }
+            return false;
+        }
+
+        float DistanceToSide(int e, int s, Vector3 p)
+        {
+            Vector3 a = SidePoint(e, s, StartD(e)), b = SidePoint(e, s, EndD(e));
+            Vector3 ab = b - a, ap = p - a;
+            ab.y = 0f;
+            ap.y = 0f;
+            float t = ab.sqrMagnitude > 1e-4f ? Mathf.Clamp01(Vector3.Dot(ap, ab) / ab.sqrMagnitude) : 0f;
+            return (ap - ab * t).magnitude;
         }
 
         /// <summary>Puts someone on a footpath (tests).</summary>

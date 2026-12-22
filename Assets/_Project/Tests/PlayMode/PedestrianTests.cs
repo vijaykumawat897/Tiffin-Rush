@@ -92,7 +92,7 @@ namespace TiffinRush.Tests
             for (int i = 0; i < start.Length; i++) start[i] = m.People[i].transform.position;
 
             yield return new WaitForSeconds(4f);
-            int moved = 0, walkers = 0;
+            int moved = 0, walkers = 0, raised = 0;
             for (int i = 0; i < start.Length; i++)
             {
                 var p = m.People[i];
@@ -101,10 +101,11 @@ namespace TiffinRush.Tests
                 walkers++;
                 float side = Lateral(m, p.Edge, p.transform.position);
                 Assert.AreEqual(m.Offset(p.Edge) * p.Side, side, 0.4f, "Walking down the middle of the footpath");
-                Assert.Greater(p.transform.position.y, 0.1f, "Up on the raised footpath, not in the road");
+                if (p.transform.position.y > 0.1f) raised++; // forecourts and driveways cut the footpath at road level
             }
             Assert.GreaterOrEqual(moved, 15, "People are walking");
             Assert.Greater(walkers, 5);
+            Assert.GreaterOrEqual(raised, walkers - 1, "Up on the raised footpath, not in the road");
 
             // How it looks at street level.
             var someone = m.People[0];
@@ -159,6 +160,8 @@ namespace TiffinRush.Tests
             var scooter = Object.FindFirstObjectByType<ScooterController>();
             var (edge, d) = LongRoad(m);
             var p = m.People[0];
+            // The rider nearby (people far from the rider are moved to the streets round them).
+            ParkScooter(scooter, m.SidePoint(edge, 1, d - 25f), Quaternion.identity, Vector3.zero);
             m.Place(p, edge, 1, d, true);
             p.CrossNow();
             float waited = 0f;
@@ -182,6 +185,7 @@ namespace TiffinRush.Tests
             var profile = RiderProfile.Instance;
             var (edge, d) = LongRoad(m);
             var p = m.People[0];
+            ParkScooter(scooter, m.SidePoint(edge, 1, d - 25f), Quaternion.identity, Vector3.zero);
             m.Place(p, edge, 1, d, true);
             yield return new WaitForFixedUpdate();
 
@@ -194,7 +198,7 @@ namespace TiffinRush.Tests
             yield return new WaitForSeconds(0.45f);
             Assert.AreEqual(1, PedestrianManager.PedestriansHit);
             Assert.AreEqual(money - m.hitFine, profile.Money, "A fine");
-            Assert.AreEqual(ratings + 1, profile.RatingCount, "and a 1-star complaint");
+            Assert.AreEqual(ratings, profile.RatingCount, "No rating penalty, just the fine");
             StringAssert.Contains("pedestrian", DeliveryManager.Instance.Message);
 
             // They get up once the scooter has gone.
@@ -202,6 +206,32 @@ namespace TiffinRush.Tests
             waited = 0f;
             while (p.IsDown && waited < 8f) { waited += Time.deltaTime; yield return null; }
             Assert.IsFalse(p.IsDown, "Back on their feet");
+        }
+
+        [UnityTest]
+        public IEnumerator People_StayAroundTheRider()
+        {
+            yield return Load("Prototype");
+            var m = PedestrianManager.Instance;
+            var scooter = Object.FindFirstObjectByType<ScooterController>();
+            foreach (var p in m.People)
+                Assert.Less(Flat(p.transform.position - scooter.transform.position), m.activeRadius + 1f, "Everyone starts near the rider");
+
+            // Jump to the far side of town (a tow): the crowd follows.
+            Vector3 far = scooter.transform.position;
+            foreach (var n in m.Roads.nodes)
+                if (Flat(n - scooter.transform.position) > Flat(far - scooter.transform.position)) far = n;
+            Assert.Greater(Flat(far - scooter.transform.position), m.despawnRadius * 2f);
+            scooter.TeleportTo(far + Vector3.up * 0.1f, scooter.transform.rotation);
+            yield return new WaitForSeconds(1.2f);
+            foreach (var p in m.People)
+                Assert.Less(Flat(p.transform.position - scooter.transform.position), m.despawnRadius, "People reappear round the rider");
+        }
+
+        static float Flat(Vector3 v)
+        {
+            v.y = 0f;
+            return v.magnitude;
         }
 
         [UnityTest]

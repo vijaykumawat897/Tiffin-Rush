@@ -93,13 +93,6 @@ namespace TiffinRush.Core
             RatingCount++;
         }
 
-        /// <summary>A complaint (hitting a pedestrian): counts as a 1-star rating, no delivery.</summary>
-        public void RecordComplaint()
-        {
-            ratingSum += 1;
-            RatingCount++;
-        }
-
         public void NextShift() => ShiftNumber++;
 
         // ------------------------------------------------------------------ Garage
