@@ -157,6 +157,9 @@ namespace TiffinRush.World
             var arms = new List<JunctionShape.Arm>();
             var roadRing = new List<Vector2>();
             var footRing = new List<Vector2>();
+            var around = new List<int>[Layout.Nodes.Length];
+            for (int i = 0; i < around.Length; i++) around[i] = new List<int>();
+            foreach (var e in file.edges) { around[e.a].Add(e.b); around[e.b].Add(e.a); }
             for (int n = 0; n < at.Length; n++)
             {
                 if (at[n] == null || at[n].Count < 2) continue;
@@ -167,7 +170,13 @@ namespace TiffinRush.World
                     var e = file.edges[edge];
                     Vector2 other = Layout.Nodes[end == 0 ? e.b : e.a];
                     float len = Vector2.Distance(c, other);
-                    arms.Add(new JunctionShape.Arm { dir = (other - c) / Mathf.Max(len, 0.01f), half = e.width * 0.5f, length = len });
+                    int farNode = end == 0 ? e.b : e.a;
+                    float run = JunctionShape.StraightRun(n, farNode, k => around[k], k => Layout.Nodes[k], out bool toJunction);
+                    arms.Add(new JunctionShape.Arm
+                    {
+                        dir = (other - c) / Mathf.Max(len, 0.01f), half = e.width * 0.5f, length = run,
+                        farIsBend = !toJunction
+                    });
                 }
                 var roadTrim = new float[arms.Count];
                 var footTrim = new float[arms.Count];

@@ -321,6 +321,19 @@ namespace TiffinRush.Tests
             PedestrianManager.CountOverride = 0;
             yield return Load("Jaipur");
             var roads = TiffinRush.Routing.RoadNetwork.Instance;
+            // Corners with a short side road that bends right after (they used to come out sharp).
+            var cam = new GameObject("Corner Cam").AddComponent<Camera>();
+            int[] corners = { 287, 388 };
+            for (int k = 0; k < corners.Length; k++)
+            {
+                if (corners[k] >= roads.nodes.Count) continue;
+                Vector3 n = roads.nodes[corners[k]];
+                cam.transform.position = n + new Vector3(0f, 45f, -12f);
+                cam.transform.LookAt(n);
+                yield return null;
+                UIScreenshotTests.Capture(TiffinRush.UI.GameUI.Instance, cam, $"jaipur_corner_{k + 1}.png");
+            }
+            Object.Destroy(cam.gameObject);
             int poles = 0;
             foreach (var signal in Object.FindObjectsByType<TrafficSignal>(FindObjectsSortMode.None))
             foreach (Transform approach in signal.transform)
@@ -369,6 +382,7 @@ namespace TiffinRush.Tests
                     Assert.GreaterOrEqual(q.magnitude, nearest - 0.3f, $"{signal.name}: divider reaches past a stop line");
                 }
             }
+
         }
 
         [UnityTest]
