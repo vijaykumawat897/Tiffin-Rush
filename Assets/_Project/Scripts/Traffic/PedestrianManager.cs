@@ -12,8 +12,9 @@ namespace TiffinRush.Traffic
     /// at junctions, cross at junctions (waiting for a gap in traffic) and now and then jaywalk
     /// mid-block. They live on the Vehicles layer, so traffic stops for them like for anything
     /// else in its lane. The horn hurries them along; hitting one knocks them down and costs a
-    /// fine. Only the streets round the rider have people: anyone left far behind reappears
-    /// ahead, out of view, so the crowd keeps its density wherever the rider goes.
+    /// fine. Only the streets round the rider have people: anyone left behind reappears 80-110 m
+    /// ahead (beside the road the rider is on, mostly), so the crowd keeps its density wherever the
+    /// rider goes and there are always people coming up on both footpaths.
     ///
     /// Footpaths: each road has one each side, its centre line <see cref="Offset"/> from the road
     /// centre line, ending <see cref="setback"/> metres short of each junction where the corner
@@ -31,10 +32,14 @@ namespace TiffinRush.Traffic
         [Tooltip("People on the streets round the rider.")]
         public int count = 30;
         [Tooltip("People stay within this distance of the rider...")]
-        public float activeRadius = 100f;
-        [Tooltip("...anyone further than this reappears ahead, between respawnMin and activeRadius away, out of view.")]
-        public float despawnRadius = 115f;
+        public float activeRadius = 115f;
+        [Tooltip("...anyone further than this reappears ahead of the rider.")]
+        public float despawnRadius = 130f;
         public float respawnMin = 60f;
+        [Tooltip("New people appear this far ahead of the rider (in the haze, too small to see pop in).")]
+        public float aheadMin = 80f, aheadMax = 110f;
+        [Tooltip("People further behind a moving rider than this, out of view, are moved up ahead.")]
+        public float behindRadius = 50f;
         [Tooltip("Road width used when the road network records none (grid town).")]
         public float defaultRoadWidth = 10f;
         public float footpathWidth = 1.5f;
@@ -360,7 +365,7 @@ namespace TiffinRush.Traffic
 
         // ------------------------------------------------------------------ Horn and hits
 
-        /// <summary>The rider honks: people ahead hurry across, step back from the kerb, or jump.</summary>
+        /// <summary>The rider honks: people crossing ahead hurry, people at the kerb hold back. Walkers ignore it.</summary>
         public void Honk(Vector3 from, Vector3 forward)
         {
             foreach (var p in people)
@@ -435,18 +440,77 @@ namespace TiffinRush.Traffic
         {
             if (spots.Count == 0) return;
             Vector3 centre = Centre;
+            Vector3 heading = Heading(out bool moving);
+            var cam = Camera.main;
             int far = 0;
             foreach (var p in people)
                 if (p && Flat(p.transform.position - centre) > despawnRadius) far++;
-            if (far == 0) return;
             // The rider jumped (a tow, a new shift): fill the streets round them straight away.
             bool everywhere = far > people.Count / 2;
             foreach (var p in people)
             {
-                if (!p || p.IsDown || Flat(p.transform.position - centre) <= despawnRadius) continue;
+                if (!p || p.IsDown || p.Crossing) continue;
+                Vector3 to = p.transform.position - centre;
+                float dist = Flat(to);
+                bool gone = dist > despawnRadius;
+                // Left behind a moving rider and out of view: no use there, move them up ahead.
+                bool behind = moving && dist > behindRadius && Vector3.Dot(to / Mathf.Max(dist, 0.01f), heading) < -0.2f
+                              && !InView(cam, p.transform.position);
+                if (!gone && !behind) continue;
                 if (everywhere) Relocate(p, centre, 10f, activeRadius, false);
-                else if (!Relocate(p, centre, respawnMin, activeRadius, true)) Relocate(p, centre, respawnMin + 25f, activeRadius, false);
+                else if (!RelocateAhead(p, centre, heading)) Relocate(p, centre, respawnMin, activeRadius, true);
             }
+        }
+
+        /// <summary>Which way the rider is going: their velocity, or where the camera looks when stopped.</summary>
+        Vector3 Heading(out bool moving)
+        {
+            moving = false;
+            if (scooterBody)
+            {
+                Vector3 v = scooterBody.linearVelocity;
+                v.y = 0f;
+                if (v.magnitude > 2.5f) { moving = true; return v.normalized; }
+            }
+            var cam = Camera.main;
+            Vector3 f = cam ? cam.transform.forward : (scooter ? scooter.transform.forward : Vector3.forward);
+            f.y = 0f;
+            return f.sqrMagnitude > 1e-4f ? f.normalized : Vector3.forward;
+        }
+
+        static bool InView(Camera cam, Vector3 at)
+        {
+            if (!cam) return false;
+            Vector3 v = cam.WorldToViewportPoint(at + Vector3.up);
+            return v.z > 0f && v.x > -0.1f && v.x < 1.1f && v.y > -0.1f && v.y < 1.1f;
+        }
+
+        /// <summary>
+        /// Puts someone on a footpath 80-110 m ahead: mostly beside the road the rider is on (either
+        /// side), sometimes in the streets ahead. That far off, in the haze, they are a few pixels tall.
+        /// </summary>
+        bool RelocateAhead(Pedestrian p, Vector3 centre, Vector3 heading)
+        {
+            nearby.Clear();
+            foreach (var spot in spots)
+                if (DistanceToSide(spot.e, spot.s, centre) <= aheadMax) nearby.Add(spot);
+            if (nearby.Count == 0) return false;
+            Vector3 right = new Vector3(heading.z, 0f, -heading.x);
+            for (int tries = 0; tries < 60; tries++)
+            {
+                var spot = nearby[Random.Range(0, nearby.Count)];
+                float d = Random.Range(StartD(spot.e), EndD(spot.e));
+                Vector3 at = SidePoint(spot.e, spot.s, d);
+                Vector3 to = at - centre;
+                to.y = 0f;
+                float along = Vector3.Dot(to, heading), across = Mathf.Abs(Vector3.Dot(to, right));
+                if (along < aheadMin || to.magnitude > aheadMax) continue;
+                if (tries < 40 && across > 18f) continue; // first try the road straight ahead
+                if (across > along) continue;             // ahead, not off to the side
+                p.Init(this, spot.e, spot.s, Random.value < 0.5f, d, p.WalkSpeed);
+                return true;
+            }
+            return false;
         }
 
         static float Flat(Vector3 v)

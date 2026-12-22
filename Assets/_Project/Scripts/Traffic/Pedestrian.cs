@@ -276,20 +276,19 @@ namespace TiffinRush.Traffic
 
         // ------------------------------------------------------------------ Reactions
 
-        /// <summary>The horn: hurry across, hold back at the kerb, or jump and hurry on.</summary>
+        /// <summary>The horn: someone crossing hurries (with a startled hop), someone at the kerb holds back. Walkers on the footpath carry on.</summary>
         public void Startle()
         {
             if (mode == Mode.Down) return;
-            if (Crossing) hurryUntil = Time.time + 6f;
+            if (Crossing)
+            {
+                if (!Hurrying && hopHeight <= 0.001f) hopVelocity = 2.2f;
+                hurryUntil = Time.time + 6f;
+            }
             else if (WaitingToCross)
             {
                 waited = 0f;
                 patience += 2f;
-            }
-            else
-            {
-                if (hopHeight <= 0.001f) hopVelocity = 2.2f;
-                hurryUntil = Time.time + 1.2f;
             }
         }
 

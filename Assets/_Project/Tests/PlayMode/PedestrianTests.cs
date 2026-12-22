@@ -228,6 +228,78 @@ namespace TiffinRush.Tests
                 Assert.Less(Flat(p.transform.position - scooter.transform.position), m.despawnRadius, "People reappear round the rider");
         }
 
+        [UnityTest]
+        public IEnumerator Walkers_IgnoreTheHorn()
+        {
+            yield return Load("Prototype");
+            var m = PedestrianManager.Instance;
+            var scooter = Object.FindFirstObjectByType<ScooterController>();
+            var (edge, d) = LongRoad(m);
+            var p = m.People[0];
+            ParkScooter(scooter, m.SidePoint(edge, 1, d - 25f), Quaternion.identity, Vector3.zero);
+            m.Place(p, edge, 1, d, true);
+            yield return new WaitForFixedUpdate();
+            Assert.IsTrue(p.Walking);
+            m.Honk(p.transform.position - p.transform.forward * 6f, p.transform.forward);
+            Assert.IsFalse(p.Hurrying, "Someone walking along the footpath carries on");
+        }
+
+        [UnityTest]
+        public IEnumerator Riding_Straight_KeepsPeopleComingUpAhead()
+        {
+            yield return Load("Prototype");
+            var m = PedestrianManager.Instance;
+            var scooter = Object.FindFirstObjectByType<ScooterController>();
+            var rb = scooter.GetComponent<Rigidbody>();
+            // An inner road (footpaths both sides; the ring road has a wall outside), from its start.
+            var (edge, _) = LongRoad(m);
+            Vector3 heading = m.SidePoint(edge, 1, 1f) - m.SidePoint(edge, 1, 0f);
+            heading.y = 0f;
+            heading.Normalize();
+            Vector3 onRoad = m.Roads.nodes[m.Roads.edges[edge].x];
+            Vector3 start = onRoad;
+            foreach (var n in m.Roads.nodes)
+            {
+                Vector3 off = n - onRoad;
+                off.y = 0f;
+                if (Mathf.Abs(Vector3.Dot(off, new Vector3(heading.z, 0f, -heading.x))) < 1f && Vector3.Dot(n - start, heading) < 0f) start = n;
+            }
+            ParkScooter(scooter, start + heading * 5f, Quaternion.LookRotation(heading), Vector3.zero);
+            yield return new WaitForSeconds(1f); // the crowd gathers round the new spot
+            // Ride straight down it at 54 km/h, stopping with 130 m of road still ahead (room to spawn).
+            float roadEnd = 0f;
+            foreach (var n in m.Roads.nodes)
+            {
+                Vector3 off = n - start;
+                off.y = 0f;
+                if (Mathf.Abs(Vector3.Dot(off, new Vector3(heading.z, 0f, -heading.x))) < 1f) roadEnd = Mathf.Max(roadEnd, Vector3.Dot(off, heading));
+            }
+            Assert.Greater(roadEnd, 200f, "A long straight road to ride");
+            float ridden = 0f;
+            while (Vector3.Dot(scooter.transform.position - start, heading) < roadEnd - 130f && ridden < 30f)
+            {
+                rb.linearVelocity = heading * 15f;
+                scooter.transform.rotation = Quaternion.LookRotation(heading);
+                yield return new WaitForFixedUpdate();
+                ridden += Time.fixedDeltaTime;
+            }
+            Assert.Greater(Vector3.Dot(scooter.transform.position - start, heading), 60f, "Rode a good way");
+            int ahead = 0, sideA = 0, sideB = 0;
+            Vector3 right = new Vector3(heading.z, 0f, -heading.x);
+            foreach (var p in m.People)
+            {
+                Vector3 to = p.transform.position - scooter.transform.position;
+                to.y = 0f;
+                float along = Vector3.Dot(to, heading), across = Vector3.Dot(to, right);
+                if (along < 10f || to.magnitude > m.activeRadius) continue;
+                ahead++;
+                if (Mathf.Abs(across) < 18f) { if (across > 0f) sideA++; else sideB++; }
+            }
+            Assert.GreaterOrEqual(ahead, 8, "Most of the crowd is ahead of a moving rider");
+            Assert.Greater(sideA, 0, "People on the footpath on one side of the road ahead...");
+            Assert.Greater(sideB, 0, "...and on the other");
+        }
+
         static float Flat(Vector3 v)
         {
             v.y = 0f;
