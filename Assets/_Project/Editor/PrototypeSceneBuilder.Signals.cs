@@ -72,45 +72,6 @@ namespace TiffinRush.EditorTools
         }
 
         /// <param name="kerbRadius">Rounded kerbs (map cities, 0 for the grid town): poles stand back where the straight footpath starts, not out in the curve of the road.</param>
-        /// <summary>
-        /// The point 'dist' metres from 'node' along the road through 'next', carrying on through
-        /// bends (nodes with two roads), and the road's direction (away from the junction) there.
-        /// </summary>
-        static Vector3 AlongRoad(RoadNetwork roads, int node, int next, float dist, out Vector3 dir)
-        {
-            int prev = node, at = next;
-            Vector3 from = roads.nodes[node];
-            for (int guard = 0; guard < 16; guard++)
-            {
-                Vector3 to = roads.nodes[at];
-                Vector3 seg = to - from;
-                seg.y = 0f;
-                float len = seg.magnitude;
-                dir = len > 1e-3f ? seg / len : Vector3.forward;
-                if (dist <= len) return from + dir * dist;
-                var onward = Neighbours(roads, at);
-                if (onward.Count != 2) return from + dir * dist; // carry on straight past a junction or dead end
-                dist -= len;
-                int nextAt = onward[0] == prev ? onward[1] : onward[0];
-                prev = at;
-                from = to;
-                at = nextAt;
-            }
-            dir = TrafficLanes.Dir(roads.nodes[node], roads.nodes[next]);
-            return roads.nodes[node] + dir * dist;
-        }
-
-        static List<int> Neighbours(RoadNetwork roads, int node)
-        {
-            var list = new List<int>();
-            foreach (var e in roads.edges)
-            {
-                if (e.x == node) list.Add(e.y);
-                else if (e.y == node) list.Add(e.x);
-            }
-            return list;
-        }
-
         static void BuildSignals(RoadNetwork roads, List<int> signalNodes, float fallbackWidth, float kerbRadius = 0f, float footWidth = 1.5f)
         {
             var parent = new GameObject("Traffic Signals").transform;
@@ -160,9 +121,7 @@ namespace TiffinRush.EditorTools
                         {
                             dir = new Vector2(d.x, d.z).normalized,
                             half = TrafficSignal.RoadWidth(roads, node, neighbours[i], fallbackWidth) * 0.5f,
-                            length = World.JunctionShape.StraightRun(node, neighbours[i], k => Neighbours(roads, k),
-                                k => new Vector2(roads.nodes[k].x, roads.nodes[k].z), out bool toJunction),
-                            farIsBend = !toJunction
+                            length = d.magnitude
                         });
                     }
                     World.JunctionShape.Build(new Vector2(c.x, c.z), arms, footWidth, kerbRadius,
@@ -215,10 +174,8 @@ namespace TiffinRush.EditorTools
 
                     var arm = new GameObject($"Approach {neighbours[i]}").transform;
                     arm.SetParent(root, false);
-                    // Follow the road through a gentle bend: a pole past it stays on its footpath.
-                    Vector3 poleAt = AlongRoad(roads, node, neighbours[i], poleD[i], out Vector3 poleDir);
-                    arm.position = poleAt + TrafficLanes.Left(-poleDir) * (half + 0.8f);
-                    arm.rotation = Quaternion.LookRotation(poleDir); // head faces the oncoming rider
+                    arm.position = c + outward * poleD[i] + left * (half + 0.8f);
+                    arm.rotation = Quaternion.LookRotation(outward); // head faces the oncoming rider
 
                     Part(PrimitiveType.Cylinder, "Pole", arm, new Vector3(0f, 1.7f, 0f), new Vector3(0.16f, 1.7f, 0.16f), poleMat);
                     var head = Part(PrimitiveType.Cube, "Head", arm, new Vector3(0f, 3.05f, 0.05f), new Vector3(0.42f, 1.15f, 0.3f), headMat).transform;
@@ -233,11 +190,10 @@ namespace TiffinRush.EditorTools
 
                     // Stop line across the incoming lane: from the centre line (or divider) to the kerb.
                     float inner = width >= RoadNetwork.DividedWidth ? World.CityGenerator.DividerWidth * 0.5f : 0f;
-                    Vector3 lineAt = AlongRoad(roads, node, neighbours[i], signal.stopDistances[i], out Vector3 lineDir);
-                    Vector3 mid = lineAt + TrafficLanes.Left(-lineDir) * ((inner + half) * 0.5f);
+                    Vector3 mid = c + outward * signal.stopDistances[i] + left * ((inner + half) * 0.5f);
                     var line = Part(PrimitiveType.Cube, "Stop Line", root, Vector3.zero, new Vector3(half - inner - 0.3f, 0.01f, 0.45f), paint);
                     line.transform.position = new Vector3(mid.x, paintY, mid.z);
-                    line.transform.rotation = Quaternion.LookRotation(lineDir);
+                    line.transform.rotation = Quaternion.LookRotation(outward);
                 }
                 signal.lamps = lamps;
                 index++;

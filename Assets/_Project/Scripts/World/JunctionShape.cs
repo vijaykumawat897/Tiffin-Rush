@@ -18,7 +18,6 @@ namespace TiffinRush.World
             public Vector2 dir;   // unit, from the junction along the road
             public float half;    // half the road's width
             public float length;  // the road's length, to keep corners from running past its far end
-            public bool farIsBend; // its far end is only a bend or dead end, not another junction: a corner may use the whole road
         }
 
         /// <summary>Asphalt outline only (no footpath), with corners rounded to 'cornerRadius' (0 = sharp).</summary>
@@ -75,10 +74,7 @@ namespace TiffinRush.World
                 // A corner may reach almost to a road's far end (overlapping junction pieces draw
                 // fine), but its kerb curve keeps to the nearer half so the far junction's fits too.
                 float limA = Mathf.Min(A.length - 0.5f, MaxReach), limB = Mathf.Min(B.length - 0.5f, MaxReach);
-                // A short road to the next junction shares its length with that junction's corners;
-                // one that only bends at its far end has the whole road to itself.
-                float halfA = Mathf.Min(A.farIsBend ? limA : A.length * 0.5f, MaxReach);
-                float halfB = Mathf.Min(B.farIsBend ? limB : B.length * 0.5f, MaxReach);
+                float halfA = Mathf.Min(A.length * 0.5f, MaxReach), halfB = Mathf.Min(B.length * 0.5f, MaxReach);
                 var road = roadCorner[k] = new List<Vector2>();
                 var foot = footCorner[k] = new List<Vector2>();
                 var path = walk != null && i < walk.Length ? walk[i] : null;
@@ -177,34 +173,6 @@ namespace TiffinRush.World
                 footRing.Add(footEnd + l * (A.half + footWidth));
                 footRing.AddRange(footCorner[k]);
             }
-        }
-
-        /// <summary>
-        /// How far a road runs on roughly straight from 'node' through 'next', following bends of
-        /// under 20 degrees (nodes with only two roads), up to the furthest a corner may reach.
-        /// 'endsAtJunction' says whether it ran into another junction (whose corners share the
-        /// run) rather than a real turn or dead end. Arm.length and Arm.farIsBend come from this.
-        /// </summary>
-        public static float StraightRun(int node, int next, System.Func<int, IReadOnlyList<int>> neighbours,
-            System.Func<int, Vector2> pos, out bool endsAtJunction)
-        {
-            Vector2 start = pos(node);
-            float run = Vector2.Distance(start, pos(next));
-            int prev = node, at = next;
-            endsAtJunction = false;
-            for (int guard = 0; guard < 16 && run < MaxReach; guard++)
-            {
-                var around = neighbours(at);
-                if (around.Count >= 3) { endsAtJunction = true; break; }
-                if (around.Count < 2) break;
-                int onward = around[0] == prev ? around[1] : around[0];
-                Vector2 d1 = (pos(at) - pos(prev)).normalized, d2 = (pos(onward) - pos(at)).normalized;
-                if (Vector2.Dot(d1, d2) < Mathf.Cos(20f * Mathf.Deg2Rad)) break; // a real turn
-                run += Vector2.Distance(pos(at), pos(onward));
-                prev = at;
-                at = onward;
-            }
-            return Mathf.Min(run, MaxReach + 1f);
         }
 
         /// <summary>The furthest a junction reaches along any road, however sharp the corner.</summary>

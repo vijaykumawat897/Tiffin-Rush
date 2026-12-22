@@ -108,46 +108,6 @@ namespace TiffinRush.Tests
         }
 
         [Test]
-        public void ShortSideRoad_ThatOnlyBends_StillGetsRoundedCorners()
-        {
-            // A 15 m road with an 11 m side road only 12 m long before it bends (like a lane
-            // that kinks right after leaving a main road).
-            List<JunctionShape.Arm> Arms(bool bend) => new List<JunctionShape.Arm>
-            {
-                Arm(1, 0, 7.5f), Arm(-1, 0, 7.5f),
-                new JunctionShape.Arm { dir = new Vector2(0, 1), half = 5.5f, length = 12f, farIsBend = bend }
-            };
-            int CurvePoints(bool bend)
-            {
-                var roadRing = new List<Vector2>();
-                var footRing = new List<Vector2>();
-                JunctionShape.Build(Vector2.zero, Arms(bend), 1.5f, 4f, roadRing, footRing, new float[3], new float[3]);
-                var o = new Vector2(9.5f, 11.5f); // 4 m kerb curve centre of the east corner
-                return footRing.FindAll(p => p.y > 7.6f && Mathf.Abs(Vector2.Distance(p, o) - 2.5f) < 0.05f).Count;
-            }
-            Assert.GreaterOrEqual(CurvePoints(true), 3, "The footpath corner is rounded");
-            Assert.Less(CurvePoints(false), 3, "(a short road to another junction has to share its length)");
-        }
-
-        [Test]
-        public void StraightRun_FollowsGentleBends_StopsAtTurnsAndJunctions()
-        {
-            // 0 = junction; 0-1-2 nearly straight (7 degree kink at 1), sharp turn at 2; 3 is another junction.
-            var pts = new[] { new Vector2(0, 0), new Vector2(0, 12), new Vector2(1.5f, 24), new Vector2(15, 24), new Vector2(0, -20), new Vector2(5, -20), new Vector2(-5, -20), new Vector2(0, -30) };
-            var nb = new List<int>[]
-            {
-                new List<int> { 1, 4 }, new List<int> { 0, 2 }, new List<int> { 1, 3 }, new List<int> { 2 },
-                new List<int> { 0, 5, 6, 7 }, new List<int> { 4 }, new List<int> { 4 }, new List<int> { 4 }
-            };
-            float run = JunctionShape.StraightRun(0, 1, k => nb[k], k => pts[k], out bool toJunction);
-            Assert.AreEqual(12f + Vector2.Distance(pts[1], pts[2]), run, 0.01f, "On through the gentle bend, not round the turn");
-            Assert.IsFalse(toJunction);
-            run = JunctionShape.StraightRun(0, 4, k => nb[k], k => pts[k], out toJunction);
-            Assert.AreEqual(20f, run, 0.01f);
-            Assert.IsTrue(toJunction, "Shares the road with the next junction");
-        }
-
-        [Test]
         public void DeadEnd_EndsSquare()
         {
             var ring = new List<Vector2>();

@@ -235,15 +235,6 @@ namespace TiffinRush.Traffic
         /// (JunctionShape, as CityGenerator uses it), so people follow the curve of the kerb and
         /// start each straight stretch where it really starts.
         /// </summary>
-        IReadOnlyList<int> NeighbourNodes(int node)
-        {
-            var list = new List<int>(nodeEdges[node].Count);
-            foreach (int e in nodeEdges[node]) list.Add(A(e) == node ? B(e) : A(e));
-            return list;
-        }
-
-        Vector2 Flat2(int node) => new Vector2(roads.nodes[node].x, roads.nodes[node].z);
-
         void BuildCorners()
         {
             cornerPaths = new List<Vector3>[roads.nodes.Count][];
@@ -261,9 +252,7 @@ namespace TiffinRush.Traffic
                 foreach (int e in list)
                 {
                     Vector3 u = Out(e, n);
-                    int far = A(e) == n ? B(e) : A(e);
-                    float run = JunctionShape.StraightRun(n, far, NeighbourNodes, Flat2, out bool toJunction);
-                    arms.Add(new JunctionShape.Arm { dir = new Vector2(u.x, u.z), half = Half(e), length = run, farIsBend = !toJunction });
+                    arms.Add(new JunctionShape.Arm { dir = new Vector2(u.x, u.z), half = Half(e), length = Length(e) });
                 }
                 var roadTrim = new float[m];
                 var footTrim = new float[m];
