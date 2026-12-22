@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -32,6 +33,9 @@ namespace TiffinRush.UI
         TextMeshProUGUI heatValue, conditionValue;
 
         TextMeshProUGUI speed, fuelValue, fuelWarning;
+        // Scooter condition: a little scooter in the tier's colour beside the label.
+        RectTransform conditionIcon;
+        readonly List<Image> conditionIconParts = new List<Image>();
         UIBar fuelBar;
         TextMeshProUGUI fuelLabel, fuelOut;
         Image fuelBlink;
@@ -160,7 +164,23 @@ namespace TiffinRush.UI
 
             // One line above the fuel card: the scooter's condition.
             fuelWarning = UIFactory.Text(root, "Fuel Warning", "", 21f, UIPalette.Red, TextAlignmentOptions.Right, true);
-            fuelWarning.rectTransform.Place(UIFactory.BottomRight, new Vector2(-28f, 222f), new Vector2(620f, 34f));
+            fuelWarning.rectTransform.Place(UIFactory.BottomRight, new Vector2(-84f, 222f), new Vector2(620f, 34f));
+            conditionIcon = UIFactory.Rect(root, "Condition Icon").Place(UIFactory.BottomRight, new Vector2(-28f, 224f), new Vector2(48f, 30f));
+            void IconPart(string name, Vector2 at, Vector2 size, bool round)
+            {
+                var img = UIFactory.Solid(conditionIcon, name, UIPalette.Green);
+                if (round) img.sprite = UIFactory.Circle;
+                img.rectTransform.Place(UIFactory.Center, at, size);
+                img.raycastTarget = false;
+                conditionIconParts.Add(img);
+            }
+            IconPart("Wheel Back", new Vector2(-14f, -8f), new Vector2(13f, 13f), true);
+            IconPart("Wheel Front", new Vector2(15f, -8f), new Vector2(13f, 13f), true);
+            IconPart("Deck", new Vector2(-2f, -3f), new Vector2(30f, 6f), false);
+            IconPart("Seat", new Vector2(-10f, 5f), new Vector2(16f, 5f), false);
+            IconPart("Shield", new Vector2(11f, 2f), new Vector2(5f, 16f), false);
+            IconPart("Bars", new Vector2(13f, 11f), new Vector2(10f, 3f), false);
+            conditionIcon.gameObject.SetActive(false);
             fuelWarning.outlineWidth = 0.2f;
             fuelWarning.outlineColor = Color.black;
         }
@@ -186,7 +206,7 @@ namespace TiffinRush.UI
         void BuildHelp(RectTransform root)
         {
             var panel = UIFactory.Panel(root, "Controls", UIPalette.Panel);
-            panel.rectTransform.Place(UIFactory.TopRight, new Vector2(-24f, -436f), new Vector2(360f, 416f));
+            panel.rectTransform.Place(UIFactory.TopRight, new Vector2(-24f, -396f), new Vector2(360f, 416f)); // ends above the scooter condition line
             panel.gameObject.AddComponent<CanvasGroup>();
             help = panel.gameObject.AddComponent<UIScreen>();
 
@@ -316,10 +336,22 @@ namespace TiffinRush.UI
             var profile = RiderProfile.Instance;
             if (profile && profile.Condition < 0.995f)
             {
-                fuelWarning.text = $"Scooter: {profile.Condition * 100f:0}%";
-                fuelWarning.color = UIPalette.ConditionColor(profile.Condition);
+                var tier = UpgradeCatalog.TierOf(profile.Condition);
+                Color tc = UIPalette.ScooterTierColor(tier);
+                // Critical and wrecked flash so they catch the eye mid-ride.
+                if (tier >= ConditionTier.Critical) tc.a = 0.45f + 0.55f * Mathf.Abs(Mathf.Sin(Time.unscaledTime * 4f));
+                fuelWarning.text = tier == ConditionTier.Critical ? $"CRITICAL · {profile.Condition * 100f:0}%"
+                    : tier == ConditionTier.Wrecked ? "WRECKED · engine dead"
+                    : $"{UpgradeCatalog.TierLabel(tier)} · {profile.Condition * 100f:0}%";
+                fuelWarning.color = tc;
+                conditionIcon.gameObject.SetActive(true);
+                foreach (var part in conditionIconParts) part.color = tc;
             }
-            else fuelWarning.text = "";
+            else
+            {
+                fuelWarning.text = "";
+                conditionIcon.gameObject.SetActive(false);
+            }
         }
 
         /// <summary>
@@ -365,6 +397,7 @@ namespace TiffinRush.UI
                 }
                 if (string.IsNullOrEmpty(p) && GarageZone.Instance) p = GarageZone.Instance.Prompt;
                 if (string.IsNullOrEmpty(p) && HomeZone.Instance) p = HomeZone.Instance.Prompt;
+                if (string.IsNullOrEmpty(p) && ScooterCondition.Instance) p = ScooterCondition.Instance.Prompt;
             }
             promptBack.gameObject.SetActive(!string.IsNullOrEmpty(p));
             promptText.text = p;

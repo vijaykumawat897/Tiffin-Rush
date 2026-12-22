@@ -25,6 +25,10 @@ namespace TiffinRush.UI
 
         public static Color HeatColor(float heat) => heat < 0.25f ? Blue : heat < 0.5f ? Yellow : Orange;
         public static Color ConditionColor(float c) => c < 0.4f ? Red : c < 0.7f ? Yellow : Green;
+        /// <summary>Scooter condition tiers: green while scratched, yellow battered, orange heavily damaged, red after.</summary>
+        public static Color ScooterTierColor(TiffinRush.Core.ConditionTier tier) =>
+            tier <= TiffinRush.Core.ConditionTier.Scratched ? Green : tier == TiffinRush.Core.ConditionTier.Battered ? Yellow :
+            tier == TiffinRush.Core.ConditionTier.HeavilyDamaged ? Orange : Red;
     }
 
     public static class UIFormat

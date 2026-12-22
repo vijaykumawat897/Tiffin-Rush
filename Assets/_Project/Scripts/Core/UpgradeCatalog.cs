@@ -43,6 +43,9 @@ namespace TiffinRush.Core
         NotEnoughMoney
     }
 
+    /// <summary>How beaten up the scooter is (see UpgradeCatalog.TierOf).</summary>
+    public enum ConditionTier { Good, Scratched, Battered, HeavilyDamaged, Critical, Wrecked }
+
     /// <summary>
     /// Garage prices and what every upgrade does to the scooter. Pure numbers and rules,
     /// tested in edit mode; tune the economy here.
@@ -185,12 +188,66 @@ namespace TiffinRush.Core
         /// <summary>Scooter wear from one crash at this impact speed (m/s).</summary>
         public static float ConditionLoss(float impactSpeed) => Mathf.Clamp(impactSpeed / 30f, 0.04f, 0.25f) * 0.8f;
 
-        /// <summary>Below this condition the scooter loses top speed.</summary>
-        public const float WornCondition = 0.6f;
+        /// <summary>Below this condition (Heavily damaged and worse) the scooter loses top speed.</summary>
+        public const float WornCondition = 0.5f;
 
-        /// <summary>Top-speed multiplier for a worn scooter: full speed down to 60%, then down to 75% when wrecked.</summary>
-        public static float ConditionSpeedFactor(float condition) =>
-            condition >= WornCondition ? 1f : Mathf.Lerp(0.75f, 1f, Mathf.Clamp01(condition) / WornCondition);
+        /// <summary>What a tow to the garage costs when the scooter is wrecked.</summary>
+        public const int TowFee = 100;
+
+        /// <summary>The scooter's condition tier: 100% Good, 75%+ Scratched, 50%+ Battered, 25%+ Heavily damaged, above 0 Critical, 0 Wrecked.</summary>
+        public static ConditionTier TierOf(float condition) =>
+            condition >= 0.995f ? ConditionTier.Good :
+            condition >= 0.75f ? ConditionTier.Scratched :
+            condition >= 0.5f ? ConditionTier.Battered :
+            condition >= 0.25f ? ConditionTier.HeavilyDamaged :
+            condition > 0.0001f ? ConditionTier.Critical : ConditionTier.Wrecked;
+
+        public static string TierLabel(ConditionTier tier) => tier switch
+        {
+            ConditionTier.Good => "Like new",
+            ConditionTier.Scratched => "Scratched",
+            ConditionTier.Battered => "Battered",
+            ConditionTier.HeavilyDamaged => "Heavily damaged",
+            ConditionTier.Critical => "Critical",
+            _ => "Wrecked"
+        };
+
+        /// <summary>The message when the scooter drops into this tier.</summary>
+        public static string TierWarning(ConditionTier tier) => tier switch
+        {
+            ConditionTier.Scratched => "Scooter scratched. Just dents for now.",
+            ConditionTier.Battered => "Scooter battered: it wobbles and picks up speed slower.",
+            ConditionTier.HeavilyDamaged => "Heavily damaged: top speed down. Repair soon at Rush Garage.",
+            ConditionTier.Critical => "CRITICAL: the engine is failing! Get to Rush Garage.",
+            ConditionTier.Wrecked => "Scooter wrecked! The engine is dead.",
+            _ => ""
+        };
+
+        /// <summary>Top-speed multiplier: full speed while Battered or better, 85% Heavily damaged, 70% Critical.</summary>
+        public static float ConditionSpeedFactor(float condition) => TierOf(condition) switch
+        {
+            ConditionTier.HeavilyDamaged => 0.85f,
+            ConditionTier.Critical or ConditionTier.Wrecked => 0.7f,
+            _ => 1f
+        };
+
+        /// <summary>Acceleration multiplier: 85% Battered, 75% Heavily damaged, 60% Critical.</summary>
+        public static float ConditionAccelFactor(float condition) => TierOf(condition) switch
+        {
+            ConditionTier.Battered => 0.85f,
+            ConditionTier.HeavilyDamaged => 0.75f,
+            ConditionTier.Critical or ConditionTier.Wrecked => 0.6f,
+            _ => 1f
+        };
+
+        /// <summary>How much a battered scooter wobbles off line, degrees per second at full wobble.</summary>
+        public static float ConditionWobble(float condition) => TierOf(condition) switch
+        {
+            ConditionTier.Battered => 4f,
+            ConditionTier.HeavilyDamaged => 7f,
+            ConditionTier.Critical => 11f,
+            _ => 0f
+        };
 
         public static int RepairCost(float condition) =>
             Mathf.CeilToInt((1f - Mathf.Clamp01(condition)) * 220f - 0.0001f);

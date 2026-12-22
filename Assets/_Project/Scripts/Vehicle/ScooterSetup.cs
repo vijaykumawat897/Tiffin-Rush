@@ -54,7 +54,7 @@ namespace TiffinRush.Vehicle
             int tank = profile.UpgradeLevel(UpgradeId.FuelTank);
 
             scooter.maxSpeedKmh = UpgradeCatalog.TopSpeedKmh(engine) * UpgradeCatalog.ConditionSpeedFactor(profile.Condition);
-            scooter.acceleration = UpgradeCatalog.Acceleration(engine, electric);
+            scooter.acceleration = UpgradeCatalog.Acceleration(engine, electric) * UpgradeCatalog.ConditionAccelFactor(profile.Condition);
             scooter.brakeDeceleration = UpgradeCatalog.BrakeDeceleration(brakes);
             scooter.lateralGrip = UpgradeCatalog.Grip(brakes);
 

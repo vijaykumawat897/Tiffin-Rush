@@ -94,7 +94,7 @@ namespace TiffinRush.Tests
             Assert.AreEqual(1f, UpgradeCatalog.ConditionSpeedFactor(1f));
             Assert.AreEqual(1f, UpgradeCatalog.ConditionSpeedFactor(UpgradeCatalog.WornCondition));
             Assert.Less(UpgradeCatalog.ConditionSpeedFactor(0.3f), 1f);
-            Assert.AreEqual(0.75f, UpgradeCatalog.ConditionSpeedFactor(0f), 0.001f);
+            Assert.AreEqual(0.7f, UpgradeCatalog.ConditionSpeedFactor(0.1f), 0.001f);
 
             Assert.AreEqual(0, UpgradeCatalog.RepairCost(1f));
             Assert.AreEqual(220, UpgradeCatalog.RepairCost(0f));
@@ -102,6 +102,33 @@ namespace TiffinRush.Tests
 
             Assert.Greater(UpgradeCatalog.ConditionLoss(15f), UpgradeCatalog.ConditionLoss(5f));
             Assert.LessOrEqual(UpgradeCatalog.ConditionLoss(100f), 0.25f, "one crash never wrecks the scooter");
+        }
+
+        [Test]
+        public void ConditionTiers_FollowTheVehicleRules()
+        {
+            Assert.AreEqual(ConditionTier.Good, UpgradeCatalog.TierOf(1f));
+            Assert.AreEqual(ConditionTier.Scratched, UpgradeCatalog.TierOf(0.99f));
+            Assert.AreEqual(ConditionTier.Scratched, UpgradeCatalog.TierOf(0.75f));
+            Assert.AreEqual(ConditionTier.Battered, UpgradeCatalog.TierOf(0.74f));
+            Assert.AreEqual(ConditionTier.Battered, UpgradeCatalog.TierOf(0.5f));
+            Assert.AreEqual(ConditionTier.HeavilyDamaged, UpgradeCatalog.TierOf(0.49f));
+            Assert.AreEqual(ConditionTier.HeavilyDamaged, UpgradeCatalog.TierOf(0.25f));
+            Assert.AreEqual(ConditionTier.Critical, UpgradeCatalog.TierOf(0.24f));
+            Assert.AreEqual(ConditionTier.Critical, UpgradeCatalog.TierOf(0.01f));
+            Assert.AreEqual(ConditionTier.Wrecked, UpgradeCatalog.TierOf(0f));
+
+            // Scratched: cosmetic only. Battered: wobble, slower pick-up. Heavily damaged: top speed down.
+            Assert.AreEqual(1f, UpgradeCatalog.ConditionAccelFactor(0.8f));
+            Assert.AreEqual(0f, UpgradeCatalog.ConditionWobble(0.8f));
+            Assert.Less(UpgradeCatalog.ConditionAccelFactor(0.6f), 1f);
+            Assert.Greater(UpgradeCatalog.ConditionWobble(0.6f), 0f);
+            Assert.AreEqual(1f, UpgradeCatalog.ConditionSpeedFactor(0.6f), "Battered keeps full speed");
+            Assert.Less(UpgradeCatalog.ConditionSpeedFactor(0.4f), 1f);
+            Assert.Less(UpgradeCatalog.ConditionSpeedFactor(0.1f), UpgradeCatalog.ConditionSpeedFactor(0.4f));
+            Assert.Greater(UpgradeCatalog.ConditionWobble(0.1f), UpgradeCatalog.ConditionWobble(0.6f), "Worse wobbles more");
+            foreach (ConditionTier t in System.Enum.GetValues(typeof(ConditionTier)))
+                Assert.IsNotEmpty(UpgradeCatalog.TierLabel(t));
         }
     }
 }

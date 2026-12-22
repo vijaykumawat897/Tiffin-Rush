@@ -606,6 +606,7 @@ namespace TiffinRush.EditorTools
             controller.rearWheel = rear;
             root.AddComponent<ScooterAudio>();
             root.AddComponent<ScooterFuel>();
+            root.AddComponent<ScooterCondition>();
             AddScooterGarageParts(root, visual);
 
             SetLayerRecursive(root, VehiclesLayer);

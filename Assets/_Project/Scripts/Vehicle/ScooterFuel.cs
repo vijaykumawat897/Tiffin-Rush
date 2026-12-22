@@ -89,7 +89,7 @@ namespace TiffinRush.Vehicle
             float metres = moved.magnitude;
             if (metres > 2f) metres = 0f; // teleport / reset, not driving
 
-            if (scooter.IsGrounded && scooter.HasPower && metres > 0f)
+            if (scooter.IsGrounded && scooter.Powered && metres > 0f)
             {
                 // Normal riding (half throttle) gives the rated km/l; full throttle uses 15% more,
                 // coasting 15% less.

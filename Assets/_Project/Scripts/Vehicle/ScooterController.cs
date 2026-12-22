@@ -65,6 +65,14 @@ namespace TiffinRush.Vehicle
         public bool InputEnabled { get; set; } = true;
         /// <summary>False when out of fuel: the scooter can only be pushed slowly.</summary>
         public bool HasPower { get; set; } = true;
+        /// <summary>False when the scooter is wrecked: the engine is dead, the rider pushes.</summary>
+        public bool EngineWorks { get; set; } = true;
+        /// <summary>Engine power, 0..1: dips while a failing engine sputters.</summary>
+        public float PowerFactor { get; set; } = 1f;
+        /// <summary>Fuel in the tank and an engine that runs.</summary>
+        public bool Powered => HasPower && EngineWorks;
+        /// <summary>A battered scooter drifts off line: degrees per second at full wobble.</summary>
+        public float Wobble { get; set; }
 
         Rigidbody rb;
         float forwardSpeed;
@@ -110,8 +118,9 @@ namespace TiffinRush.Vehicle
             Vector3 fwd = transform.forward;
             Vector3 right = transform.right;
             forwardSpeed = Vector3.Dot(v, fwd);
-            float maxSpeed = (HasPower ? maxSpeedKmh : pushMaxSpeedKmh) / 3.6f;
-            float driveAcceleration = HasPower ? acceleration : pushAcceleration;
+            bool powered = Powered;
+            float maxSpeed = (powered ? maxSpeedKmh : pushMaxSpeedKmh) / 3.6f;
+            float driveAcceleration = powered ? acceleration * Mathf.Clamp01(PowerFactor) : pushAcceleration;
 
             if (!IsGrounded)
             {
@@ -155,6 +164,8 @@ namespace TiffinRush.Vehicle
             float direction = forwardSpeed >= 0f ? 1f : -1f;
             float yaw = steer * turnRate * lowSpeedFactor * direction;
             if (handbrake) yaw *= 1.4f;
+            if (Wobble > 0f) // a bent frame pulls one way, then the other
+                yaw += (Mathf.PerlinNoise(Time.time * 0.9f, 3.7f) * 2f - 1f) * Wobble * Mathf.Clamp01(speedAbs / 6f);
             rb.angularVelocity = new Vector3(0f, yaw * Mathf.Deg2Rad, 0f);
         }
 
@@ -190,6 +201,17 @@ namespace TiffinRush.Vehicle
             rb.angularVelocity = Vector3.zero;
             rb.position = transform.position + Vector3.up * 0.5f;
             rb.rotation = Quaternion.Euler(0f, transform.eulerAngles.y, 0f);
+            steer = 0f;
+        }
+
+        /// <summary>Moves the scooter, stopped, to a new place (a tow).</summary>
+        public void TeleportTo(Vector3 position, Quaternion rotation)
+        {
+            rb.linearVelocity = Vector3.zero;
+            rb.angularVelocity = Vector3.zero;
+            rb.position = position;
+            rb.rotation = rotation;
+            transform.SetPositionAndRotation(position, rotation);
             steer = 0f;
         }
 
