@@ -183,7 +183,8 @@ namespace TiffinRush.Tests
             // U-turn gaps; they run on past colony lanes.
             var rules = roads.Rules;
             Assert.IsNotNull(rules);
-            Assert.AreEqual(9, roads.dividerGaps.Count, "U-turn gaps: 2 + 2 on the middle road, 1 on the left, 2 + 2 on the right");
+            Assert.AreEqual(generator.Layout.DividerGaps.Count, roads.dividerGaps.Count, "Every divider gap marked in the road picker is open");
+            Assert.Greater(roads.dividerGaps.Count, 0);
 
             // Every road is properly joined: crossings are junctions, no road ends inside another
             // without joining it, and nothing (with its footpath) reaches past the boundary wall.
@@ -293,6 +294,42 @@ namespace TiffinRush.Tests
             deliveries.AcceptCurrentOffer();
             yield return new WaitForSeconds(0.5f);
             Assert.IsTrue(GpsNavigator.Instance.HasRoute, "The GPS finds a road route in Jaipur");
+        }
+
+        [UnityTest]
+        public IEnumerator Names_InCustomerAddresses_AndOnTheMap()
+        {
+            TrafficManager.CountOverride = 0;
+            yield return Load();
+            var layout = Object.FindFirstObjectByType<CityGenerator>().Layout;
+            Assume.That(layout.HasNames, "The Jaipur file carries names from the road picker");
+
+            // Every customer standing in a named area has that area in its address.
+            int inArea = 0;
+            foreach (var p in Object.FindObjectsByType<DeliveryPoint>(FindObjectsSortMode.None))
+            {
+                if (p.kind != DeliveryPointKind.Customer) continue;
+                string area = layout.AreaAt(new Vector2(p.transform.position.x, p.transform.position.z));
+                if (area == null) continue;
+                inArea++;
+                StringAssert.EndsWith(", " + area, p.displayName, "Address names its area");
+            }
+            Assert.Greater(inArea, 20, "Most customers live in a named area");
+
+            // The map labels areas in the whole-city view and roads once zoomed in.
+            GameFlow.Instance.OpenMap();
+            yield return new WaitForSecondsRealtime(0.3f);
+            int Shown(string name)
+            {
+                int n = 0;
+                foreach (var t in Object.FindObjectsByType<RectTransform>(FindObjectsSortMode.None))
+                    if (t.name == name && t.gameObject.activeInHierarchy) n++;
+                return n;
+            }
+            Assert.Greater(Shown("Area Name"), layout.AreaLabels().Count / 2, "Most area names fit on the whole-city map");
+            int roadsFar = Shown("Road Name");
+            Assert.Greater(roadsFar, 0, "Some road names show on the whole-city map");
+            GameFlow.Instance.CloseMap();
         }
 
         [UnityTest]

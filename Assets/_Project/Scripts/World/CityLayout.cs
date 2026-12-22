@@ -19,6 +19,30 @@ namespace TiffinRush.World
         public int[] dividerGaps;
         /// <summary>Nodes with traffic lights (when markers is set).</summary>
         public int[] signals;
+        /// <summary>Road names from the road picker; edgeName gives each edge's index into it (-1 = none).</summary>
+        public string[] roadNames;
+        public int[] edgeName;
+        /// <summary>Named residential areas, outlined in the road picker.</summary>
+        public CityArea[] areas;
+    }
+
+    [Serializable]
+    public class CityArea
+    {
+        public string name;
+        /// <summary>The outline as x, z, x, z...</summary>
+        public float[] pts;
+    }
+
+    /// <summary>Where a name goes on the map: a road's name along its longest piece, an area's at its middle.</summary>
+    public struct NameLabel
+    {
+        public string name;
+        public Vector2 at;
+        /// <summary>Unit, along the road (zero for areas).</summary>
+        public Vector2 along;
+        /// <summary>Metres of road the label sits on (zero for areas).</summary>
+        public float length;
     }
 
     [Serializable]
@@ -133,6 +157,106 @@ namespace TiffinRush.World
             }
             var rules = MakeRules(file, DividerGaps);
             Rules = rules.AnyDivided ? rules : null;
+
+            // Names. Edge names only line up while the edges are as the file has them (automatic
+            // U-turn gaps split edges, but those only happen in files without hand markers).
+            if (file.roadNames != null && file.edgeName != null && file.edgeName.Length == file.edges.Length) roadNameOfEdge = file.edgeName;
+            if (file.areas != null)
+                foreach (var a in file.areas)
+                {
+                    if (a == null || string.IsNullOrEmpty(a.name) || a.pts == null || a.pts.Length < 6) continue;
+                    var outline = new Vector2[a.pts.Length / 2];
+                    for (int i = 0; i < outline.Length; i++) outline[i] = new Vector2(a.pts[2 * i], a.pts[2 * i + 1]);
+                    areaOutlines.Add((a.name, outline));
+                }
+        }
+
+        readonly int[] roadNameOfEdge;
+        readonly List<(string name, Vector2[] outline)> areaOutlines = new List<(string, Vector2[])>();
+
+        /// <summary>The road's name, or null when it has none.</summary>
+        public string RoadName(int edge)
+        {
+            if (roadNameOfEdge == null || edge < 0 || edge >= roadNameOfEdge.Length) return null;
+            int i = roadNameOfEdge[edge];
+            return i >= 0 && i < File.roadNames.Length ? File.roadNames[i] : null;
+        }
+
+        /// <summary>The named area a point lies in, or null (the first outline wins where two overlap).</summary>
+        public string AreaAt(Vector2 p)
+        {
+            foreach (var (name, outline) in areaOutlines)
+                if (Inside(outline, p)) return name;
+            return null;
+        }
+
+        public bool HasNames => roadNameOfEdge != null || areaOutlines.Count > 0;
+
+        static bool Inside(Vector2[] poly, Vector2 p)
+        {
+            bool inside = false;
+            for (int i = 0, j = poly.Length - 1; i < poly.Length; j = i++)
+                if ((poly[i].y > p.y) != (poly[j].y > p.y) &&
+                    p.x < (poly[j].x - poly[i].x) * (p.y - poly[i].y) / (poly[j].y - poly[i].y) + poly[i].x)
+                    inside = !inside;
+            return inside;
+        }
+
+        /// <summary>
+        /// One label per connected stretch of each named road (on its longest edge), longest
+        /// stretches first.
+        /// </summary>
+        public List<NameLabel> RoadLabels()
+        {
+            var labels = new List<NameLabel>();
+            if (roadNameOfEdge == null) return labels;
+            var edges = File.edges;
+            var at = new List<int>[Nodes.Length];
+            for (int i = 0; i < at.Length; i++) at[i] = new List<int>();
+            for (int e = 0; e < edges.Length; e++) { at[edges[e].a].Add(e); at[edges[e].b].Add(e); }
+            var seen = new bool[edges.Length];
+            var found = new List<(NameLabel label, float total)>();
+            for (int s = 0; s < edges.Length; s++)
+            {
+                int name = roadNameOfEdge[s];
+                if (seen[s] || name < 0) continue;
+                seen[s] = true;
+                var stack = new Stack<int>(); stack.Push(s);
+                int longest = s; float total = 0f;
+                while (stack.Count > 0)
+                {
+                    int e = stack.Pop();
+                    total += EdgeLength(e);
+                    if (EdgeLength(e) > EdgeLength(longest)) longest = e;
+                    foreach (int n in new[] { edges[e].a, edges[e].b })
+                        foreach (int f in at[n])
+                            if (!seen[f] && roadNameOfEdge[f] == name) { seen[f] = true; stack.Push(f); }
+                }
+                Vector2 a = Nodes[edges[longest].a], b = Nodes[edges[longest].b];
+                found.Add((new NameLabel { name = File.roadNames[name], at = (a + b) * 0.5f, along = (b - a).normalized, length = Vector2.Distance(a, b) }, total));
+            }
+            found.Sort((x, y) => y.total.CompareTo(x.total));
+            foreach (var f in found) labels.Add(f.label);
+            return labels;
+        }
+
+        /// <summary>Area names at the middle (centroid) of their outlines.</summary>
+        public List<NameLabel> AreaLabels()
+        {
+            var labels = new List<NameLabel>();
+            foreach (var (name, poly) in areaOutlines)
+            {
+                float area = 0f; Vector2 c = Vector2.zero;
+                for (int i = 0, j = poly.Length - 1; i < poly.Length; j = i++)
+                {
+                    float cross = poly[j].x * poly[i].y - poly[i].x * poly[j].y;
+                    area += cross; c += (poly[j] + poly[i]) * cross;
+                }
+                if (Mathf.Abs(area) < 1e-3f) { c = Vector2.zero; foreach (var p in poly) c += p; c /= poly.Length; }
+                else c /= 3f * area;
+                labels.Add(new NameLabel { name = name, at = c });
+            }
+            return labels;
         }
 
         static Routing.RoadRules MakeRules(CityFile file, IEnumerable<int> gaps)

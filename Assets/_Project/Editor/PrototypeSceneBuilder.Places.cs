@@ -11,11 +11,14 @@ namespace TiffinRush.EditorTools
     /// Where every landmark of a map city stands: home, garage, restaurants, pumps, customers
     /// and parked cars. Chosen once, then saved next to the city file (Cities/Name.places.json)
     /// so the city looks the same in every build and riders can learn their way around.
-    /// Delete the file to choose fresh spots (for example after redrawing the roads).
+    /// It remembers which city file it was chosen for: when the roads or names change, the spots
+    /// are chosen afresh (spots name road edges, so old ones may no longer be by a road).
     /// </summary>
     [Serializable]
     public class CityPlaces
     {
+        /// <summary>Fingerprint of the city file these spots were chosen for.</summary>
+        public string city;
         public PlaceSpot home, garage;
         public NamedSpot[] restaurants, pumps, customers;
         public ParkedSpot[] parked;
@@ -60,11 +63,25 @@ namespace TiffinRush.EditorTools
             string path = PlacesPath(cityPath);
             if (!File.Exists(path)) return null;
             var places = JsonUtility.FromJson<CityPlaces>(File.ReadAllText(path));
-            return places != null && places.home != null && places.restaurants != null && places.restaurants.Length > 0 ? places : null;
+            if (places == null || places.home == null || places.restaurants == null || places.restaurants.Length == 0) return null;
+            if (places.city != CityFingerprint(cityPath))
+            {
+                Debug.Log($"[TiffinRush] {Path.GetFileName(cityPath)} changed since its landmark spots were chosen: choosing fresh ones.");
+                return null;
+            }
+            return places;
+        }
+
+        static string CityFingerprint(string cityPath)
+        {
+            using var sha = System.Security.Cryptography.SHA1.Create();
+            var hash = sha.ComputeHash(File.ReadAllBytes(cityPath));
+            return BitConverter.ToString(hash).Replace("-", "").ToLowerInvariant();
         }
 
         static void SavePlaces(string cityPath, CityPlaces places)
         {
+            places.city = CityFingerprint(cityPath);
             File.WriteAllText(PlacesPath(cityPath), JsonUtility.ToJson(places, true));
             UnityEditor.AssetDatabase.ImportAsset(PlacesPath(cityPath));
             Debug.Log($"[TiffinRush] Saved landmark spots to {PlacesPath(cityPath)}: the city will look the same in every build.");

@@ -6,6 +6,10 @@
 //              gaps: [[x, z]...], signals: [[x, z]...] }
 // gaps and signals (optional) are hand-placed divider gaps and traffic lights; when present the
 // game uses them instead of placing its own.
+// roadNames (optional): [{ name, segs: [[ax, az, bx, bz]...] }], the stretches of road each name
+// covers; areas (optional): [{ name, pts: [[x, z]...] }], outlines of named residential areas.
+// They come out as roadNames + edgeName (a name index per edge, -1 = none) and areas with flat
+// [x, z, x, z...] outlines.
 // Types are road widths: 7 (colony lane), 11 (road with a centre line), 15 (divided road).
 // The result is a clean road graph: drawn roads joined where they cross or touch other roads,
 // ends that stop just short of a road snapped onto it, junctions closer than a few metres
@@ -127,7 +131,8 @@ for (let changed = true, guard = 0; changed && guard < 100000; guard++) {
       if (n === e.a || n === e.b) continue;
       const r = project(P(n), P(e.a), P(e.b));
       if (r.d >= e.w / 2 + ON_ROAD || r.t <= 0.02 || r.t >= 0.98) continue;
-      if (r.d > 0.5) { if (widestAt(n) >= e.w) continue; nodes[n] = r.q; joinedOnRoad++; }
+      // A junction of wider roads stays put, but a dead end of any road joins the road it stops on.
+      if (r.d > 0.5) { if (widestAt(n) >= e.w && edges.filter(f => f.a === n || f.b === n).length > 1) continue; nodes[n] = r.q; joinedOnRoad++; }
       edges.splice(i, 1, { a: e.a, b: n, w: e.w }, { a: n, b: e.b, w: e.w }); changed = true; break;
     }
     if (changed) break;
@@ -278,6 +283,31 @@ edges.forEach((e, i) => {
   }
 }
 
+// ---- 9b. Road names: an edge takes a name when it lies along that name's segments (its quarter
+// points all within the road's width of them, running the same way).
+const roadNames = (picks.roadNames || []).filter(r => r.name && r.segs.length).map(r => r.name);
+const edgeName = edges.map(e => {
+  if (!picks.roadNames) return -1;
+  const a = P(e.a), b = P(e.b), len = dist(a, b) || 1, dir = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
+  let best = -1, bestD = Infinity;
+  picks.roadNames.forEach(r => {
+    const i = roadNames.indexOf(r.name); if (i < 0) return;
+    let worst = 0;
+    for (const t of [0.25, 0.5, 0.75]) {
+      const p = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+      let d = Infinity;
+      r.segs.forEach(s => { const sa = [s[0], s[1]], sb = [s[2], s[3]], sl = dist(sa, sb) || 1;
+        const cos = Math.abs(((sb[0] - sa[0]) * dir[0] + (sb[1] - sa[1]) * dir[1]) / sl);
+        if (cos > 0.9) d = Math.min(d, project(p, sa, sb).d); });
+      worst = Math.max(worst, d);
+    }
+    if (worst < e.w / 2 + 4 && worst < bestD) { bestD = worst; best = i; }
+  });
+  return best;
+});
+const areas = (picks.areas || []).filter(a => a.name && a.pts.length >= 3)
+  .map(a => ({ name: a.name, pts: a.pts.flatMap(p => [+p[0].toFixed(1), +p[1].toFixed(1)]) }));
+
 // ---- 10. Write it out with the unused nodes removed.
 const used = [...new Set(edges.flatMap(e => [e.a, e.b]))].sort((a, b) => a - b);
 const index = new Map(used.map((n, i) => [n, i]));
@@ -291,6 +321,8 @@ if (marked) {
   out.dividerGaps = marked.gaps.map(n => index.get(n));
   out.signals = marked.signals.map(n => index.get(n));
 }
+if (roadNames.length) { out.roadNames = roadNames; out.edgeName = edgeName; }
+if (areas.length) out.areas = areas;
 fs.writeFileSync(outPath, JSON.stringify(out));
 
 const deg = degrees();
@@ -301,4 +333,6 @@ console.log(`moved in from the wall ${inset}, joined onto roads ${joinedOnRoad},
   `crossings ${crossings}, short edges merged ${collapsed}, bends straightened ${straightened}, cut off ${cutOff}, stubs ${stubs}`);
 if (marked) console.log(`markers: ${marked.gaps.length} divider gaps, ${marked.signals.length} signals` +
   (marked.dropped.length ? '\n  not placed: ' + marked.dropped.join('\n  not placed: ') : ''));
+if (roadNames.length) console.log('road names: ' + roadNames.map((n, i) => `${n} ${(edges.filter((e, k) => edgeName[k] === i).reduce((t, e) => t + dist(P(e.a), P(e.b)), 0) / 1000).toFixed(2)} km`).join(', '));
+if (areas.length) console.log(`areas: ${areas.length} (${areas.map(a => a.name).join(', ')})`);
 console.log(problems.length ? "PROBLEMS (" + problems.length + "):\n  " + [...new Set(problems)].join("\n  ") : "checks: no problems");

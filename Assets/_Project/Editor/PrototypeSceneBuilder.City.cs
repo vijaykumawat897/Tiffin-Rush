@@ -123,8 +123,8 @@ namespace TiffinRush.EditorTools
             SetStaticRecursive(town.gameObject);
 
             // ---- landmarks: chosen once, then read back from Cities/<name>.places.json in every build
-            var places = LoadPlaces(cityPath) ?? ChoosePlaces(layout, size, restaurantNames);
-            if (LoadPlaces(cityPath) == null) SavePlaces(cityPath, places);
+            var places = LoadPlaces(cityPath);
+            if (places == null) { places = ChoosePlaces(layout, size, restaurantNames); SavePlaces(cityPath, places); }
 
             var keepClear = new List<Vector3>();
             void Reserve(RoadSpot s, float forward, float radius)
@@ -301,7 +301,7 @@ namespace TiffinRush.EditorTools
                 if (customers.Count >= customerCount) break;
                 var pos = SpotPos(s);
                 if (!FarFrom(pos, 30f)) continue;
-                customers.Add(new NamedSpot { name = JaipurAddress(), spot = PlaceSpot.From(s) });
+                customers.Add(new NamedSpot { name = JaipurAddress(layout.AreaAt(new Vector2(pos.x, pos.z))), spot = PlaceSpot.From(s) });
                 used.Add(pos);
             }
             places.customers = customers.ToArray();
@@ -329,15 +329,17 @@ namespace TiffinRush.EditorTools
             return Mathf.Abs(dx) > Mathf.Abs(dz) ? (dx > 0f ? "East" : "West") : (dz > 0f ? "North" : "South");
         }
 
-        static string JaipurAddress()
+        /// <summary>A customer's address in the named area it stands in (from the road picker), else a made-up colony.</summary>
+        static string JaipurAddress(string area)
         {
             int kind = rng.Next(3);
             string colony = JaipurColonies[rng.Next(JaipurColonies.Length)];
+            if (!string.IsNullOrEmpty(area)) colony = area;
             return kind switch
             {
                 0 => $"House {rng.Next(2, 240)}, {colony}",
                 1 => $"Plot {rng.Next(1, 120)}-{(char)('A' + rng.Next(4))}, {colony}",
-                _ => $"Flat {rng.Next(1, 9)}0{rng.Next(1, 6)}, {JaipurApartments[rng.Next(JaipurApartments.Length)]}"
+                _ => $"Flat {rng.Next(1, 9)}0{rng.Next(1, 6)}, {JaipurApartments[rng.Next(JaipurApartments.Length)]}" + (string.IsNullOrEmpty(area) ? "" : $", {area}")
             };
         }
     }

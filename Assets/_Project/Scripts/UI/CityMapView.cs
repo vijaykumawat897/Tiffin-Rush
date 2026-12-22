@@ -9,6 +9,7 @@ using TiffinRush.Core;
 using TiffinRush.Delivery;
 using TiffinRush.Routing;
 using TiffinRush.Vehicle;
+using TiffinRush.World;
 
 namespace TiffinRush.UI
 {
@@ -45,7 +46,10 @@ namespace TiffinRush.UI
         static readonly Color HomeColor = new Color(0.95f, 0.75f, 0.15f);
         static readonly Color PinColor = new Color(1f, 0.92f, 0.35f);
 
-        readonly RectTransform mapRect, markerLayer, routeLayer, infoPill;
+        readonly RectTransform mapRect, markerLayer, routeLayer, nameLayer, infoPill;
+        // Road and area names from the city file, placed each time the view changes.
+        readonly List<(TextMeshProUGUI text, NameLabel label, bool road, float width)> nameViews = new List<(TextMeshProUGUI, NameLabel, bool, float)>();
+        bool namesBuilt;
         readonly RawImage mapImage;
         readonly TextMeshProUGUI routeInfo;
         readonly Button clearButton, startButton, recenterButton, zoomInButton, zoomOutButton, helpButton;
@@ -118,6 +122,7 @@ namespace TiffinRush.UI
             input.LongPressed = DropPin;
             input.RightClicked = _ => RightClick();
 
+            nameLayer = UIFactory.Rect(mapRect, "Names").Place(UIFactory.Center, Vector2.zero, Vector2.zero);
             routeLayer = UIFactory.Rect(mapRect, "Route").Place(UIFactory.Center, Vector2.zero, Vector2.zero);
             for (int i = 0; i < MaxRouteSegments; i++)
             {
@@ -359,8 +364,66 @@ namespace TiffinRush.UI
                 places.Add(new Place { name = HomeZone.Instance.displayName, kind = "Home", position = HomeZone.Instance.transform.position, color = HomeColor });
         }
 
+        /// <summary>Area and road names as map labels (map cities with names only; built once).</summary>
+        void BuildNames()
+        {
+            if (namesBuilt) return;
+            namesBuilt = true;
+            var city = UnityEngine.Object.FindFirstObjectByType<CityGenerator>();
+            var layout = city ? city.Layout : null;
+            if (layout == null || !layout.HasNames) return;
+            foreach (var label in layout.AreaLabels()) AddName(label, false);
+            foreach (var label in layout.RoadLabels()) AddName(label, true);
+        }
+
+        void AddName(NameLabel label, bool road)
+        {
+            float size = road ? 15f : 19f;
+            var text = UIFactory.Text(nameLayer, road ? "Road Name" : "Area Name", road ? label.name : label.name.ToUpperInvariant(), size,
+                road ? new Color(1f, 1f, 1f, 0.95f) : new Color(1f, 0.96f, 0.8f, 0.85f), TextAlignmentOptions.Center, true);
+            text.raycastTarget = false;
+            text.outlineWidth = 0.25f;
+            text.outlineColor = new Color32(20, 26, 22, 220);
+            if (!road) text.characterSpacing = 6f;
+            float width = text.GetPreferredValues(text.text, 600f, 40f).x + 6f;
+            var rt = text.rectTransform;
+            rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.sizeDelta = new Vector2(width, size + 8f);
+            nameViews.Add((text, label, road, width));
+        }
+
+        /// <summary>
+        /// Names go where they fit: an area's name at its middle, a road's name along its longest
+        /// piece if that piece is long enough on screen. None covers a place marker, its tag or
+        /// another name; places win, then areas, then roads.
+        /// </summary>
+        void LayoutNames(List<Rect> taken)
+        {
+            foreach (var (text, label, road, width) in nameViews)
+            {
+                Vector2 m = ToMap(new Vector3(label.at.x, 0f, label.at.y));
+                float h = text.rectTransform.sizeDelta.y, angle = 0f;
+                bool show = true;
+                if (road)
+                {
+                    angle = Mathf.Atan2(label.along.y, label.along.x) * Mathf.Rad2Deg;
+                    if (angle > 90f) angle -= 180f; else if (angle < -90f) angle += 180f;
+                    show = label.length * Scale >= width * 1.05f;
+                }
+                float rad = angle * Mathf.Deg2Rad, c = Mathf.Abs(Mathf.Cos(rad)), s = Mathf.Abs(Mathf.Sin(rad));
+                var box = new Rect(Vector2.zero, new Vector2(width * c + h * s, width * s + h * c)) { center = m };
+                if (show) show = FitsLabel(box, taken, -1);
+                text.gameObject.SetActive(show);
+                if (!show) continue;
+                taken.Add(box);
+                text.rectTransform.anchoredPosition = m;
+                text.rectTransform.localRotation = Quaternion.Euler(0f, 0f, angle);
+            }
+        }
+
         void BuildPlaceWidgets()
         {
+            BuildNames();
             foreach (var m in placeMarkers) UnityEngine.Object.Destroy(m);
             placeMarkers.Clear();
             markerViews.Clear();
@@ -420,6 +483,7 @@ namespace TiffinRush.UI
                 tag.anchoredPosition = new Vector2(leftSide ? -5f : 5f, 0f);
                 tag.sizeDelta = new Vector2(width, 24f);
             }
+            LayoutNames(taken);
         }
 
         /// <summary>A label rect fits if it stays on the map and touches no marker but its own, and no other label.</summary>
